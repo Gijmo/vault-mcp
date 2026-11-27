@@ -1,0 +1,17 @@
+# Seeded once from foundry-dies (fleet/repos, capabilities/served, orbits) and
+# the live cluster by rob/backstage scripts/migrate; this file is the record
+# now. Backstage reads it from every repo on ourea (catalog-info.yaml).
+apiVersion: "backstage.io/v1alpha1"
+kind: "Component"
+metadata:
+  name: "vault-mcp"
+  description: "MCP server exposing an Obsidian-compatible vault as query + governed-write tools for AI assistants."
+  annotations:
+    backstage.io/source-location: "url:https://git.notusmi.com/rob/vault-mcp"
+  tags:
+    - "python"
+spec:
+  type: "library"
+  lifecycle: "experimental"
+  owner: "group:default/rob"
+  system: "forge-fleet"
