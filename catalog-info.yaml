@@ -15,4 +15,3 @@ spec:
   type: "library"
   lifecycle: "experimental"
   owner: "group:default/rob"
-  system: "forge-fleet"
