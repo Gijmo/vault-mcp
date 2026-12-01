@@ -4,20 +4,25 @@ A complete walkthrough from zero to running vault-mcp.
 
 ## Prerequisites
 
-- Python 3.11+
+- Python 3.14+
 - [uv](https://docs.astral.sh/uv/) (Python package manager)
 - An MCP-compatible AI assistant (Claude Code, Claude Desktop, etc.)
 
 ## 1. Install the project
 
 ```bash
-git clone <repo-url>
+git clone https://git.notusmi.com/rob/vault-mcp.git
 cd vault-mcp
 uv venv
 uv pip install -e ".[dev]"
 ```
 
-## 2. Run
+## 2. Point at a vault and run
+
+```bash
+export VAULT_MCP_PATH=/path/to/vault
+export VAULT_MCP_SCHEMA=/path/to/vault-mcp.schema.yml   # write verbs only
+```
 
 Start the MCP server:
 
@@ -48,5 +53,5 @@ Verify the server is running and the path in your MCP config matches the project
 ## Next steps
 
 - Read [architecture.md](architecture.md) for the design overview
-- Read [configuration.md](configuration.md) for settings reference
-- See [CONTRIBUTING.md](../CONTRIBUTING.md) for the development guide
+- Read [operations.md](operations.md) for the full environment variable table
+- Read [development.md](development.md) for the development workflow
