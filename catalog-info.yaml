@@ -7,6 +7,7 @@ metadata:
   name: "vault-mcp"
   description: "MCP server exposing an Obsidian-compatible vault as query + governed-write tools for AI assistants."
   annotations:
+    backstage.io/techdocs-ref: dir:.
     backstage.io/source-location: "url:https://git.notusmi.com/rob/vault-mcp"
   tags:
     - "python"

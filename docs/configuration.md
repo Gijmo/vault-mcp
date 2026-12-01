@@ -1,12 +1,8 @@
-# Configuration Reference
+# Client setup
 
 ## Environment variables
 
-Environment variables use the `VAULT_MCP_` prefix.
-
-| Variable | Purpose | Example |
-|:---|:---|:---|
-| `VAULT_MCP_LOG_LEVEL` | Logging level | `DEBUG`, `INFO` |
+The full table is in [Operations](operations.md#configuration). Set `VAULT_MCP_PATH` and, for write verbs, `VAULT_MCP_SCHEMA` in the client's `env` block.
 
 ## MCP server setup
 
@@ -19,7 +15,8 @@ Add to your project's `.claude/settings.json`:
   "mcpServers": {
     "vault-mcp": {
       "command": "uv",
-      "args": ["--directory", "/path/to/vault-mcp", "run", "vault-mcp"]
+      "args": ["--directory", "/path/to/vault-mcp", "run", "vault-mcp"],
+      "env": {"VAULT_MCP_PATH": "/path/to/vault"}
     }
   }
 }
@@ -34,7 +31,8 @@ Add to your Claude Desktop config (`claude_desktop_config.json`):
   "mcpServers": {
     "vault-mcp": {
       "command": "uv",
-      "args": ["--directory", "/path/to/vault-mcp", "run", "vault-mcp"]
+      "args": ["--directory", "/path/to/vault-mcp", "run", "vault-mcp"],
+      "env": {"VAULT_MCP_PATH": "/path/to/vault"}
     }
   }
 }

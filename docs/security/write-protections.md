@@ -4,7 +4,7 @@ Security model for the vault-mcp Convention Gate. The Gate is the single write
 chokepoint over an Obsidian-compatible vault; this document enumerates every
 rule that **denies or constrains** a write, its trigger, and the caller-facing
 error. It is the MSL-applicability + obligations record for the deny surface
-(V2D Epic #104, Feature #124 and related).
+.
 
 ## Threat model (scope)
 
