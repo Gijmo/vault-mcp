@@ -1,16 +1,12 @@
 # This file records the copier template + answers for this repo.
 # Managed by Copier — do not edit by hand. Run `copier update` to pull template
 # changes (3-way merged against your local edits).
-_commit: v0.46.3
+_commit: v0.47.0
 _src_path: https://git.notusmi.com/rob/python-repo-template.git
 author_name: Rob Fischer
-charter: FastMCP server exposing an Obsidian vault as read-only query tools over MCP.
-cluster: pantheon
-core_backed: false
 critical_modules: ''
 description: FastMCP server exposing an Obsidian vault as read-only query tools over
     MCP.
-interstellar: false
 is_sdk: false
 mcp: true
 oneiroi_stub: false
@@ -20,7 +16,6 @@ project_name: Vault MCP
 service_name: vault-mcp
 sovereign_database: false
 star_namespace: vault_mcp
-substrate_kind: container
 tooling_only: false
 variant: library
 verb_prefix: ''
