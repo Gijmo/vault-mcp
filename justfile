@@ -17,17 +17,6 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 
 star := file_name(justfile_directory())
 
-# The two stages (CA F15): `just check` at commit, from hooks/pre-commit.
-# `just gate` is no longer a push hook (2026-10-01): the pull's gate Job grades
-# a push, and the recipe stays for the blades and for running by hand. Both
-# recipes live in stages.just, rendered by
-# the spec-kit override template (foundry-stocks speckit/, laid beside this
-# file and re-laid at every session start); the hooks under hooks/ call them.
-# THIS FILE DEFINES NO `check` OR `gate` OF ITS OWN — a local recipe by either
-# name would shadow the engine's, and v0.34.0 shipped one that made `lint:
-# check` a cycle just refused the whole file over.
-import 'stages.just'
-
 # List available recipes
 default:
     @just --list
