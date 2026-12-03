@@ -6,14 +6,14 @@ _src_path: https://git.notusmi.com/rob/python-repo-template.git
 author_name: Rob Fischer
 catalog_annotations: {}
 catalog_links: []
-catalog_managed: false
+catalog_managed: true
 catalog_owner: rob
 catalog_tags: python
 component_type: library
 critical_modules: ''
 depends_on: ''
-description: FastMCP server exposing an Obsidian vault as read-only query tools over
-    MCP.
+description: MCP server exposing an Obsidian-compatible vault as query + governed-write
+    tools for AI assistants.
 is_sdk: false
 kubernetes_namespace: ''
 lifecycle: experimental
