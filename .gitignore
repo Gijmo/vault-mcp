@@ -1,32 +1,3 @@
-# Python
-.venv/
-__pycache__/
-*.pyc
-*.egg-info/
-dist/
-build/
-
-# Linting / type checking
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-
-# AI tool configs (per-developer)
-.claude/
-.gemini/
-.specify/
-
-# Environment / secrets
-.env
-
-# Test coverage
-.coverage
-htmlcov/
-
-# spec-kit session state — which feature this checkout is on, set by
-# create-new-feature / SPECIFY_FEATURE; regenerated locally, never shared
-.specify/feature.json
-
 # >>> python-repo-template — managed block, edits here are overwritten >>>
 # Python
 __pycache__/
@@ -60,7 +31,6 @@ htmlcov/
 .env.*
 
 # furnace local state — regenerated on each deploy / stoke, never authored.
-# `.furnace/pin.toml` is NOT here: the template pin is real config and stays tracked.
 .furnace/deployed.json
 .furnace/spans.json
 
@@ -79,12 +49,11 @@ CLAUDE.md
 # Agent worktrees — ephemeral isolation scratch from Agent(isolation: worktree)
 .claude/worktrees/
 
-# spec-kit's surface, laid down by `specify init` as a copier task and
-# regenerable by it. Same category as .claude/ — poured by a tool, not
-# authored here.
-# It was tracked anyway in 42 repos (1,005 files, ~24 per repo), which is not
-# a decision anybody wrote down: only .specify/feature.json was ever ignored.
-.specify/
+# `.specify/` is not ignored: nothing lays it into a checkout any more, and a repo
+# that opts into spec-kit (Backstage's forge-enable-speckit) commits the
+# foundry-stocks speckit layer there. Only spec-kit's per-checkout feature
+# pointer stays out.
+.specify/feature.json
 
 # Agent session locks. .claude/hooks/agent_lock.py writes .agent-locks/<session>.json
 # at SessionStart and unlinks it at SessionEnd; a dead pid's lock is reaped on the
@@ -93,4 +62,32 @@ CLAUDE.md
 # this for clones that already exist; the template is what makes a newly stamped repo carry
 # it on its own.
 .agent-locks/
+
+# Builder scratch (logs, red evidence) under .work/, written in whatever repo a
+# builder works in and never committed. The templates' own repos ignored it; the
+# rules they lay did not, so consumers showed it as untracked (2026-11-30).
+.work/
+
+# Agent and patch leftovers (2026-11-30 churn survey). Playwright MCP writes
+# .playwright-mcp/ into whatever directory it runs in; *.orig and *.rej are what a
+# conflicted merge or a failed patch apply leaves behind.
+.playwright-mcp/
+*.orig
+*.rej
+
+# Hypothesis' example database, beside the other Python test caches.
+.hypothesis/
+
+# Other agents' local state, beside .playwright-mcp/: the Gemini CLI writes .gemini/.
+.gemini/
+
+# OS litter beside .DS_Store.
+Thumbs.db
+desktop.ini
+
+# MkDocs' build output: `mkdocs build` writes the TechDocs site to site/.
+/site/
+
+# Coverage's XML report, beside .coverage and htmlcov/.
+coverage.xml
 # <<< python-repo-template <<<
