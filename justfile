@@ -1,15 +1,16 @@
 # justfile — Python star recipes.
 #
 # The gate is the push: commit, `git push`, and the door runs the branch's lanes on the
-# cluster, and repo_ci_logs reads them. `just` with no argument lists
-# everything else: the local conveniences (sync, types, test) a session
-# reaches for between commits.
+# cluster, and repo_ci_logs reads them. Nothing builds or tests on this machine.
 #
 # Poured verbatim by copier (no .jinja suffix): just's {{ }} interpolation and
 # Jinja's {{ }} are the same delimiters, so a .jinja suffix here would have Jinja
-# eat every recipe parameter at pour time. Copier lays it once (_skip_if_exists)
-# and never updates it; a change every star must take rides a `_migrations`
-# entry in copier.yml.
+# eat every recipe parameter at pour time.
+#
+# THE TEMPLATE OWNS THIS FILE, and every repo carries the same bytes. `copier
+# update` rewrites it, so an edit here is lost at the next update. There is no
+# per-repo recipe: a recipe that only one repo needs is either generic enough to
+# live here for every repo, or it belongs in CI or in the repo's own scripts.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
@@ -28,10 +29,9 @@ default:
 sync:
     uv sync --all-extras --locked
 
-# BOTH type checkers, matching CI — they disagree, and CI runs both
+# The type check, matching CI (mypy strict; the fleet runs mypy only)
 types:
     uv run mypy src tests
-    uv run pyright
 
 # Known-vulnerability scan. pip-audit is pulled ephemerally, not a project dep.
 vuln:

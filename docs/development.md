@@ -23,7 +23,7 @@ uv run pytest tests/test_gate.py
 uv run ruff check src/ tests/
 uv run mypy src/ tests/
 uv run pyright                  # excludes src/vault_mcp/server.py
-just types                      # mypy + pyright
+just types                      # mypy --strict
 ```
 
 Ruff runs with `select = ["ALL"]` and an explicit ignore list in `pyproject.toml`. Test fixtures must stay synthetic: never commit real vault content or PII.
