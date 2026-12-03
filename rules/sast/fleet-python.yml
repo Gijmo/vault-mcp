@@ -72,11 +72,16 @@ rules:
           - pattern: sys.argv
           - pattern: input(...)
     pattern-sinks:
+      # The sink is the SQL text only. A tainted value in the parameters
+      # argument is the bound-parameter form this rule's message prescribes,
+      # so it is not a finding (forge docs/eros-meta-mining/persist.py fired
+      # 5 times on cur.execute(sql, (argv_value,)), all false positives).
       - patterns:
           - pattern-either:
-              - pattern: sqlalchemy.text(...)
-              - pattern: $X.execute(...)
-              - pattern: $CONN.exec_driver_sql(...)
+              - pattern: sqlalchemy.text($SQL, ...)
+              - pattern: $X.execute($SQL, ...)
+              - pattern: $CONN.exec_driver_sql($SQL, ...)
+          - focus-metavariable: $SQL
 
   - id: forge-taint-command-injection
     mode: taint
