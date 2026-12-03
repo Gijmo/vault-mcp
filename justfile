@@ -1,9 +1,7 @@
 # justfile — Python star recipes.
 #
-# `just check` is the commit stage and `just gate` the push stage, both on the
-# cluster's Dagger engine — the same calls the door runs (the commit hook makes
-# the first; a push is graded by the pull's gate Job, not a hook),
-# so a tree that passes here passes there. `just` with no argument lists
+# The gate is the push: commit, `git push`, and the door runs the branch's lanes on the
+# cluster, and repo_ci_logs reads them. `just` with no argument lists
 # everything else: the local conveniences (sync, types, test) a session
 # reaches for between commits.
 #
