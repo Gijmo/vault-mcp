@@ -233,7 +233,6 @@ class TestAttributeAndSubscript:
 
     def test_a_non_file_name_is_not_a_file_attribute(self):
         """A non-file name is not treated as a file attribute."""
-        # Attribute access; the pair separates `<=` from `>=`.
         ctx = {
             "a": {"attr": "right"},
             "z": {"attr": "right"},
@@ -351,7 +350,6 @@ class TestBinOpAndCompare:
     def test_list_concatenation_requires_both_sides_to_be_lists(self):
         """List concatenation requires both operands to be lists."""
         assert _ev({"a": [1], "b": [2]}).evaluate("a + b") == [1, 2]
-        # list + None stringifies the list rather than concatenating.
         assert _ev({"a": ["x"], "b": None}).evaluate("a + b") == "['x']"
 
     def test_equality_and_inequality_disagree(self):
@@ -403,7 +401,6 @@ class TestLambdaBinding:
         node = ev.evaluate("lambda first, second: first")
         assert isinstance(node, ast.Lambda)
         assert [a.arg for a in node.args.args] == ["first", "second"]
-        # Binds the first parameter, not the last.
         assert ev._eval_lambda(node, "ITEM") == "ITEM"
 
     def test_a_single_parameter_arrow_still_maps(self):
@@ -444,7 +441,6 @@ class TestDispatchOutsideTheValidSet:
         """An unknown op with a non-matching value is not treated as neq."""
         assert _filter(_leaf("zzz", "status", "different")) is False
         assert _filter(_leaf("neq", "status", "different")) is True
-        # "aaa" and "zzz" together separate `>=` from `<=`.
         assert _filter(_leaf("aaa", "status", "different")) is False
         assert _filter(_leaf("aaa", "status", "active")) is False
 
@@ -508,7 +504,6 @@ class TestUnexpectedErrorArms:
 
     def test_a_call_whose_func_is_neither_a_name_nor_an_attribute(self):
         """A call whose func is neither a name nor an attribute is handled."""
-        # Both raise FormulaError; only the message tells them apart.
         with pytest.raises(FormulaError, match="Unsupported function"):
             _ev({"d": {"k": 1}}).evaluate('d["k"]()')
 

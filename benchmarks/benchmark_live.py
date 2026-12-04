@@ -2,14 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Performance benchmark for vault-mcp against a live vault.
-
-Usage:
-    uv run python tests/benchmark_live.py <vault-path>
-
-Exercises all VaultIndex operations and reports timing statistics.
-Not a pytest test — run manually for one-shot perf validation.
-"""
+"""Performance benchmark for vault-mcp against a live vault."""
 
 from __future__ import annotations
 
@@ -54,13 +47,7 @@ def _count(result):
 
 
 def run_benchmark(vault_path: Path) -> None:
-    """Time the index and search paths against a real vault, to stdout.
-
-    Prints rather than returns: this is an operator-facing script, and the
-    numbers are the output. T201 is globally ignored in this repo for exactly
-    that reason ("deliberate CLI prints"), which is why the `benchmarks/**`
-    carve-out that also named T201 was silencing nothing.
-    """
+    """Time the index and search paths against a real vault, to stdout."""
     print("vault-mcp Performance Benchmark")
     print(f"{'=' * 60}")
     print(f"Vault: {vault_path}")
@@ -68,7 +55,6 @@ def run_benchmark(vault_path: Path) -> None:
 
     idx = VaultIndex(vault_path, ttl_seconds=9999)
 
-    # --- Phase 0: Cold reindex ---
     print("Phase 0: Cold reindex (full vault scan + link graph)")
     stats = _time(idx.reindex, iterations=3)
     reindex_result = stats["result"]
@@ -79,7 +65,6 @@ def run_benchmark(vault_path: Path) -> None:
     )
     print()
 
-    # --- Phase 1: find_notes_by_frontmatter ---
     print("Phase 1: find_notes_by_frontmatter")
 
     queries = [
@@ -98,7 +83,6 @@ def run_benchmark(vault_path: Path) -> None:
         print(f"  {label:35s} → {count:>4} results  {stats['median_ms']:7.1f} ms median")
     print()
 
-    # --- Phase 2: find_by_filename ---
     print("Phase 2: find_by_filename")
 
     filename_queries = [
@@ -113,7 +97,6 @@ def run_benchmark(vault_path: Path) -> None:
         print(f"  {label:35s} → {count:>4} results  {stats['median_ms']:7.1f} ms median")
     print()
 
-    # --- Phase 3: Graph queries ---
     print("Phase 3: Graph queries (backlinks / outbound)")
 
     well_connected = ["Plans", "Tasks", "AGENTS", "MEMORY", "SCHEMA"]
@@ -127,7 +110,6 @@ def run_benchmark(vault_path: Path) -> None:
         )
     print()
 
-    # --- Phase 4: find_orphans ---
     print("Phase 4: find_orphans")
 
     stats = _time(idx.find_orphans, iterations=3)
@@ -149,7 +131,6 @@ def run_benchmark(vault_path: Path) -> None:
         )
     print()
 
-    # --- Phase 5: recent_edits ---
     print("Phase 5: recent_edits")
 
     date_queries = [
@@ -164,7 +145,6 @@ def run_benchmark(vault_path: Path) -> None:
         print(f"  {label:35s} → {count:>4} results  {stats['median_ms']:7.1f} ms median")
     print()
 
-    # --- Phase 6: tag_glossary_check ---
     print("Phase 6: tag_glossary_check (full vault body-tag scan)")
 
     glossary_path = vault_path / "System" / "Tags Glossary.md"
@@ -179,7 +159,6 @@ def run_benchmark(vault_path: Path) -> None:
         print(f"  SKIPPED — {glossary_path} not found")
     print()
 
-    # --- Phase 7: vault_stats ---
     print("Phase 7: vault_stats")
 
     stats = _time(idx.vault_stats, iterations=3)
@@ -191,7 +170,6 @@ def run_benchmark(vault_path: Path) -> None:
     )
     print()
 
-    # --- Phase 7b: all_tags (FS-based) ---
     print("Phase 7b: all_tags (FS-based, no Obsidian needed)")
 
     stats_fm_only = _time(lambda: idx.all_tags(include_body=False))
@@ -205,7 +183,6 @@ def run_benchmark(vault_path: Path) -> None:
     )
     print()
 
-    # --- Phase 8: read_note (single file) ---
     print("Phase 8: read_note (single file with link resolution)")
 
     read_targets = ["AGENTS", "COWORK", "TODO"]
@@ -216,7 +193,6 @@ def run_benchmark(vault_path: Path) -> None:
         print(f"  {stem:20s}  {link_count:>3} outbound links  {stats['median_ms']:7.1f} ms median")
     print()
 
-    # --- Summary ---
     print(f"{'=' * 60}")
     print("Summary")
     print(f"  Vault size: {reindex_result['indexed']} indexed / {reindex_result['names']} names")

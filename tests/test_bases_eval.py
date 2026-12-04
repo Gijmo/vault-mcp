@@ -33,11 +33,9 @@ class TestArithmetic:
         assert _ev({"a": 2, "b": 3}).evaluate("a + b") == 5
 
     def test_addition_is_not_modulo(self):
-        # 7 + 3 == 10, 7 % 3 == 1 — kills the % mutant.
         assert _ev({"a": 7, "b": 3}).evaluate("a + b") == 10
 
     def test_addition_is_not_bitwise(self):
-        # 6 + 3 == 9, 6 | 3 == 7, 6 & 3 == 2 — kills both bitwise mutants.
         assert _ev({"a": 6, "b": 3}).evaluate("a + b") == 9
 
     def test_addition_is_not_subtraction(self):

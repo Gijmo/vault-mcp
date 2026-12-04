@@ -185,7 +185,6 @@ class TestWriterActions:
         result = write_base_to_file(target, {"filters": None}, base_index=1)
         assert result["action"] == "updated"
         assert result["base_index"] == 1
-        # the FIRST block is untouched
         assert "a: 1" in target.read_text(encoding="utf-8")
 
     @pytest.mark.parametrize("bad", [-1, 2, 99])

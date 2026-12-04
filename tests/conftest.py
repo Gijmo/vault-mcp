@@ -13,7 +13,6 @@ from pathlib import Path
 import pytest
 from forge_testkit.config import no_network
 
-# Pins VAULT_MCP_PATH before vault_mcp.server is imported.
 os.environ.setdefault("VAULT_MCP_PATH", str(Path(__file__).parent / "fixtures" / "mini-vault"))
 
 from tests.substrate import FakeVault

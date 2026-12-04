@@ -48,7 +48,7 @@ class TestScan:
         )
         report = gate.audit("Knowledge", resolve=False)
         assert report["drifted"] == 0
-        assert report["corrected"] is None  # report-only
+        assert report["corrected"] is None
 
     def test_deprecated_key_and_dead_key_reported(self):
         gate, vault = _gate()
@@ -78,29 +78,28 @@ class TestHeal:
         assert entry["corrected"] is True
         stored = vault.store["Knowledge/Notes/h.md"]
         front = stored.split("---")[1]
-        assert "identifier: legacy-7" in front  # id -> identifier (value preserved)
-        assert "\nid:" not in front  # old key gone
-        assert "status: Completed" in front  # done -> Completed
-        assert "sub_type" not in front  # dead key dropped
+        assert "identifier: legacy-7" in front
+        assert "\nid:" not in front
+        assert "status: Completed" in front
+        assert "sub_type" not in front
 
     def test_unknown_tag_blocks_write_and_is_reported(self):
         gate, vault = _gate()
         vault.store["Knowledge/Notes/x.md"] = _note([*_BASE, "status: done", "tags: [topic/nope]"])
         report = gate.audit("Knowledge", resolve=True)
         entry = report["notes"][0]
-        assert entry["corrected"] is False  # not fully clean -> not written
+        assert entry["corrected"] is False
         assert any("topic/nope" in r for r in entry["remaining"])
-        assert "status: done" in vault.store["Knowledge/Notes/x.md"]  # left untouched
+        assert "status: done" in vault.store["Knowledge/Notes/x.md"]
 
     def test_routing_relocation_moves_misfiled_note(self):
         gate, vault = _gate()
-        # a 'note' (note_type+pillar route to Knowledge/Notes) sitting in Projects
         vault.store["Projects/m.md"] = _note([*_BASE, "note_type: note", "pillar: Knowledge"])
         report = gate.audit("Projects", resolve=True)
         entry = report["notes"][0]
         assert entry["corrected"] is True
-        assert "Projects/m.md" not in vault.store  # moved out of the wrong dir
-        assert "Knowledge/Notes/m.md" in vault.store  # into the schema-resolved dir
+        assert "Projects/m.md" not in vault.store
+        assert "Knowledge/Notes/m.md" in vault.store
         assert any("moved" in c for c in entry["corrections"])
 
     def test_all_dirs_scope(self):

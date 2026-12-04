@@ -31,8 +31,6 @@ class FakeVault:
     fail: set[str] = field(default_factory=set)
     log: list[VaultCall] = field(default_factory=list)
 
-    # --- NoteIO ----------------------------------------------------------
-
     def create_note(self, path: str, content: str) -> None:
         """Create a note. REST PUT overwrites; the CLI flavour refuses."""
         self.log.append(VaultCall("create_note", path, content))
@@ -83,14 +81,10 @@ class FakeVault:
         depth = prefix.count("/") + 1 if prefix else 0
         return sorted(p for p in out if p.count("/") == depth)
 
-    # --- helpers ---------------------------------------------------------
-
     def _guard(self, path: str) -> None:
         """Refuse an injected-failure path the way a dead REST call would."""
         if path in self.fail:
             raise ObsidianIOError(f"REST read {path}: unreachable: injected")
-
-    # --- assertion surface (`calls` counts writes only) ---
 
     @property
     def calls(self) -> list[tuple[str, str]]:

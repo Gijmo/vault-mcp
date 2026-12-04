@@ -155,7 +155,6 @@ class TestFormulaPropertyDispatch:
             ],
         )
         result = execute_base(base, idx, view_name="G")
-        # Reads a formula-backed property by its bare name.
         assert any(g.label == "grouped" for g in result.groups)
 
     def test_sorting_by_a_formula_uses_the_formula_value(self, idx):

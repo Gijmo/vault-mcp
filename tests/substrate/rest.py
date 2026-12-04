@@ -37,7 +37,6 @@ def _case_disc(case: dict[str, Any]) -> str:
     a = case.get("args") or {}
     if a.get("content_type"):
         ct = str(a["content_type"])
-        # JsonLogic cases, keyed by query shape.
         if "jsonlogic" in ct:
             if "glob" in a:
                 return f"{ct}|glob"
@@ -64,8 +63,6 @@ class TapeRESTClient:
                 msg = f"tape case missing verb/response: {c}"
                 raise ValueError(msg)
             self._cases[(c["verb"], _case_disc(c))] = c["response"]
-
-    # --- the ObsidianRESTClient surface ----------------------------------
 
     def probe(self) -> dict[str, Any]:
         """Report the recorded plugin as reachable."""
@@ -107,8 +104,6 @@ class TapeRESTClient:
                 f"{content_type}|glob" if "glob" in json_body else f"{content_type}|frontmatter"
             )
         return self._replay("POST", path, args)
-
-    # --- replay ----------------------------------------------------------
 
     def _replay(self, method: str, path: str, args: dict[str, Any]) -> dict[str, Any]:
         key = _key(method, path, args)
