@@ -197,7 +197,7 @@ def _slugify(text: str) -> str:
 
 
 def _title_case_note_type(value: str) -> str:
-    """Capitalize the first letter without lowercasing the rest (``plan`` -> ``Plan``, ``TVSeries`` preserved)."""
+    """Capitalize the first letter, keep the rest (``plan`` -> ``Plan``, ``TVSeries`` kept)."""
     return value[:1].upper() + value[1:] if value else value
 
 

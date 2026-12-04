@@ -135,7 +135,7 @@ class VaultSchema:
 
     # --- status vocabulary (Feature: Value Vocabularies) -------------------
     def normalize_status(self, value: object) -> str:
-        """Repair a status value: unwrap singleton lists, blank -> default, apply rename repairs (does not check validity)."""
+        """Repair a status value: unwrap singleton lists, blank to default, apply renames."""
         if isinstance(value, list):
             value = value[0] if len(value) == 1 else ""
         text = "" if value is None else str(value).strip()

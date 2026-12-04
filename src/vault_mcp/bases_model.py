@@ -39,7 +39,7 @@ log = logging.getLogger(__name__)
 
 @dataclass
 class FilterNode:
-    """A node in a Bases filter tree: a leaf condition (field/value) or a boolean group (op over children)."""
+    """A Bases filter node: a leaf condition (field/value) or a boolean group over children."""
 
     op: str
     field: str | None = None
@@ -83,7 +83,7 @@ class GroupByConfig:
 
 @dataclass
 class ViewConfig:
-    """A single Bases view (table/board/etc.) with its filters, order, sort, grouping, and summaries."""
+    """One Bases view (table/board/etc.) with its filters, order, sort, grouping and summaries."""
 
     name: str
     type: str
@@ -129,7 +129,7 @@ class GroupResult:
 
 @dataclass
 class QueryResult:
-    """The result of executing a Bases view: matched notes, computed properties, summaries, groups, and total."""
+    """Result of running a Bases view: notes, computed properties, summaries, groups, total."""
 
     notes: list[dict[str, Any]]
     warnings: list[dict[str, str]]

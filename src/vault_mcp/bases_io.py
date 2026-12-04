@@ -143,7 +143,7 @@ def write_base_to_file(
     base_dict: dict[str, Any],
     base_index: int | None = None,
 ) -> dict[str, Any]:
-    """Write a base block to a file — create, append, or replace by index — and report the action."""
+    """Write a base block to a file (create, append, or replace by index); report the action."""
     yaml_content = _base_dict_to_yaml(base_dict)
     new_block = f"```base\n{yaml_content}```"
 

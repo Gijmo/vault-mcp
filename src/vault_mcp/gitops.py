@@ -136,7 +136,7 @@ class GitCommitter:
         enabled: bool = True,
         push_enabled: bool = False,
     ) -> None:
-        """Initialize a serialized committer over a repo root with bot identity and enable/push flags."""
+        """Init a serialized committer over a repo root: bot identity, enable and push flags."""
         self.repo_root = Path(repo_root)
         self.author_name = author_name
         self.author_email = author_email

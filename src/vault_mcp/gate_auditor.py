@@ -119,7 +119,7 @@ class GateAuditor:
         filename: str,
         note_type: str | None,
     ) -> list[dict[str, Any]]:
-        """Collect every drift item for one note: untyped, deprecated/dead keys, all linter errors, routing misplacement."""
+        """Collect drift for one note: untyped, deprecated/dead keys, linter errors, misrouting."""
         drift: list[dict[str, Any]] = []
         if note_type is None:
             drift.append({"category": "untyped", "detail": "no note_type"})
