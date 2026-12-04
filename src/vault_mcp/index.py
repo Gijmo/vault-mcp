@@ -1,28 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Rob Fischer
-#
 # SPDX-License-Identifier: Apache-2.0
 
-"""TTL-cached vault index.
-
-Wraps parsers.build_content_index with a time-based cache. The index
-rebuilds automatically after TTL_SECONDS (default 300 = 5 min) or on
-explicit reindex() call.
-"""
-
-# VERIFY: `dict[str, Any]` at the JSON boundary, and only there.
-#
-# An MCP tool return IS a JSON object, so the value type is open by the
-# protocol's own contract — pinning it to a TypedDict per verb would encode a
-# wire shape the client is free to ignore, and would still be `Any` one level
-# down where Obsidian's REST payloads and YAML frontmatter arrive untyped.
-# Measured 2026-08-22: of 276 `Any` in this package, 127 are `-> dict[str, Any]`
-# verb returns and 34 are `list[dict[str, Any]]` rows of the same. This is a
-# stated decision at the boundary, not an unexamined default.
-#
-# What is NOT excused by it: a BARE `: Any` or `-> Any` on anything that is not
-# that boundary. Those were audited to zero in this package on the same date —
-# the survivors are three sites in the Bases formula evaluator, each carrying
-# its own VERIFY where it sits.
+"""TTL-cached vault index."""
 
 from __future__ import annotations
 
@@ -80,13 +59,6 @@ class VaultIndex:
         self.last_indexed_at: str | None = None
         self.on_invalidate: list[Callable[[Path], None]] = []
 
-        # DELEGATION (vault-mcp#5294): the query, link-graph and governance
-        # behaviours are named collaborators rather than 790 lines of methods
-        # here. Each takes `self` and reads index state through it, so the
-        # caches stay single-sourced on the index.
-        #
-        # Imported here, not at module scope: each collaborator imports
-        # VaultIndex for typing.
         from vault_mcp.index_governance import IndexGovernance
         from vault_mcp.index_links import IndexLinkGraph
         from vault_mcp.index_queries import IndexQueries
@@ -167,7 +139,6 @@ class VaultIndex:
         try:
             rel_dir = path.parent.relative_to(vault_resolved)
         except ValueError:
-            # Try again with resolved parent
             try:
                 rel_dir = path.parent.resolve().relative_to(vault_resolved)
             except ValueError:
@@ -260,22 +231,9 @@ class VaultIndex:
         self._ensure_fresh()
         return self._by_name
 
-    # ------------------------------------------------------------------
-    # Phase 2 — Graph tools
-    # ------------------------------------------------------------------
-
-    # ------------------------------------------------------------------
-    # Phase 3 — Governance tools
-    # ------------------------------------------------------------------
-
     BODY_TAG_RE = re.compile(
         r"(?<![\\])#([a-zA-Z][a-zA-Z0-9_/-]*(?:/[a-zA-Z0-9_☀-➿\U0001F300-\U0001FAFF-]+)*)"
     )
-
-    # --- delegated surface --------------------------------------------------
-    # Thin forwards, so VaultIndex's public API is unchanged: every verb and
-    # every test still says `idx.read_note(...)`. The collaborators are
-    # reachable directly (`idx._queries`) when a caller wants to be explicit.
 
     def find_notes_by_frontmatter(self, *args: Any, **kwargs: Any) -> list[dict[str, Any]]:
         """Delegate to the queries collaborator."""
@@ -311,24 +269,14 @@ class VaultIndex:
 
     @staticmethod
     def parse_audit_ignores(*args: Any, **kwargs: Any) -> list[str]:
-        """Delegate to IndexGovernance.
-
-        STATIC, because callers invoke this unbound —
-        `VaultIndex.parse_audit_ignores(path)` in verbs_query and in the
-        tests. A self-taking forward binds the path argument as `self`.
-        """
+        """Delegate to IndexGovernance."""
         from vault_mcp.index_governance import IndexGovernance
 
         return IndexGovernance.parse_audit_ignores(*args, **kwargs)
 
     @staticmethod
     def parse_tags_glossary(*args: Any, **kwargs: Any) -> set[str]:
-        """Delegate to IndexGovernance.
-
-        STATIC, because callers invoke this unbound —
-        `VaultIndex.parse_tags_glossary(path)` in verbs_query and in the
-        tests. A self-taking forward binds the path argument as `self`.
-        """
+        """Delegate to IndexGovernance."""
         from vault_mcp.index_governance import IndexGovernance
 
         return IndexGovernance.parse_tags_glossary(*args, **kwargs)

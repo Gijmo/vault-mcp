@@ -1,27 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Rob Fischer
-#
 # SPDX-License-Identifier: Apache-2.0
 
-"""Base execution — run a view against the index and shape the result.
-
-Split out of bases.py under vault-mcp#5294 (1400 LOC, over the 600 block).
-`vault_mcp.bases` re-exports everything public, so no import site moved.
-"""
-
-# VERIFY: `dict[str, Any]` at the JSON boundary, and only there.
-#
-# An MCP tool return IS a JSON object, so the value type is open by the
-# protocol's own contract — pinning it to a TypedDict per verb would encode a
-# wire shape the client is free to ignore, and would still be `Any` one level
-# down where Obsidian's REST payloads and YAML frontmatter arrive untyped.
-# Measured 2026-08-22: of 276 `Any` in this package, 127 are `-> dict[str, Any]`
-# verb returns and 34 are `list[dict[str, Any]]` rows of the same. This is a
-# stated decision at the boundary, not an unexamined default.
-#
-# What is NOT excused by it: a BARE `: Any` or `-> Any` on anything that is not
-# that boundary. Those were audited to zero in this package on the same date —
-# the survivors are three sites in the Bases formula evaluator, each carrying
-# its own VERIFY where it sits.
+"""Base execution — run a view against the index and shape the result."""
 
 from __future__ import annotations
 
@@ -48,34 +28,12 @@ from vault_mcp.bases_model import (
 
 log = logging.getLogger(__name__)
 
-# ---------------------------------------------------------------------------
-# Dataclasses
-# ---------------------------------------------------------------------------
 
-
-# ---------------------------------------------------------------------------
-# Evaluator — execute (T018)
-# ---------------------------------------------------------------------------
-
-
-# Which `extra` keys each view type promotes to top-level view properties.
-#
-# This was `if selected_view.type == "cards":`, a mutation site whose `<=`
-# variant agrees with `==` on the only two types that can reach it — the guard
-# above returns early for anything but table/cards. A lookup keyed by type has
-# no operator to mutate, and it is where a third view type would be added.
 _PROMOTED_VIEW_KEYS: dict[str, tuple[str, ...]] = {
     "cards": ("cardSize", "image", "imageAspectRatio", "indentProperties"),
     "table": (),
 }
 
-# `float(val)` on a frontmatter value: ValueError on a non-numeric string,
-# TypeError on a non-coercible type (a list, a dict). Named rather than an
-# inline `except (ValueError, TypeError):` so the formatter has nothing to
-# renormalize between the fleet's py311 floor and this repo's py314 ceiling —
-# PEP 758 makes the parenthesized and bare spellings interchangeable on 3.14,
-# and ruff format picks one deterministically per target-version, which
-# disagreed with itself across the two configs this repo is linted under.
 _NUMERIC_COERCION_ERRORS = (ValueError, TypeError)
 
 
@@ -90,7 +48,6 @@ def _partition_results(
     prop = config.property
 
     for note in notes:
-        # Resolve group key
         val = None
         is_error = False
         if prop.startswith("formula."):
@@ -113,7 +70,6 @@ def _partition_results(
         else:
             val = note["frontmatter"].get(prop)
 
-        # Coerce to string
         if is_error:
             label = "Error"
         elif val is None:
@@ -123,7 +79,6 @@ def _partition_results(
 
         groups_map[label].append(note)
 
-    # Sort groups
     reverse = config.direction == "DESC"
     sorted_labels = sorted(groups_map.keys(), reverse=reverse)
 
@@ -205,7 +160,6 @@ def execute_base(
     elif selected_view and selected_view.filters:
         merged_filter = selected_view.filters
 
-    # Prepare summaries
     summaries_to_run: dict[str, Summary] = {}
     for s in base.summaries:
         summaries_to_run[s.name] = s
@@ -213,8 +167,6 @@ def execute_base(
         for s in selected_view.summaries:
             summaries_to_run[s.name] = s
 
-    # Initialize accumulators
-    # count: int, sum: float, min: float, max: float, count_with_val: int
     accums: dict[str, dict[str, Any]] = {}
     for name in summaries_to_run:
         accums[name] = {
@@ -264,13 +216,11 @@ def execute_base(
             }
         )
 
-        # Update summaries
         for name, s in summaries_to_run.items():
             if s.function == "count":
                 accums[name]["count_with_val"] += 1
                 continue
 
-            # Extract property value
             val = None
             if s.property:
                 if s.property.startswith("formula."):
@@ -279,7 +229,6 @@ def execute_base(
                 else:
                     val = fm.get(s.property)
 
-            # Numeric update
             if val is not None:
                 try:
                     num = float(val)
@@ -290,7 +239,6 @@ def execute_base(
                 except _NUMERIC_COERCION_ERRORS:
                     pass
 
-    # Finalize summaries
     results: dict[str, Any] = {}
     for name, s in summaries_to_run.items():
         a = accums[name]

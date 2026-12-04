@@ -1,21 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Rob Fischer
-#
 # SPDX-License-Identifier: Apache-2.0
 
-"""Lifecycle Verbs — the materialize write path.
-
-The ``materialize`` verb renders a durable note from a structured payload and
-writes it through the Convention Gate with ``mode=COMPUTE`` — the only path
-permitted to create *materialize-only* ``@type``s (the Gate rejects ordinary
-agent-create for them). Rendering is deterministic: the same payload and
-template always yield a byte-identical note (no LLM runs here — phdb owns all
-model calls, mirroring the Compute Receiver in ``compute.py``).
-
-Where the Compute Receiver renders a body from named-template *data*, the
-materialize verb carries the note ``body`` in its payload and renders it
-through a ``note.stub`` template so every materialized note shares one
-deterministic shape.
-"""
+"""Lifecycle Verbs — the materialize write path."""
 
 from __future__ import annotations
 
@@ -30,8 +16,6 @@ if TYPE_CHECKING:
 
 _REQUIRED_KEYS: tuple[str, ...] = ("title", "note_type", "directory")
 
-# The default rendering template. Materialize is body-carrying, so the stub is
-# a pass-through; a vault may override ``note.stub`` to standardize the shape.
 DEFAULT_TEMPLATE: str = "note.stub"
 _BUILTIN_TEMPLATES: dict[str, str] = {DEFAULT_TEMPLATE: "$body"}
 
@@ -101,17 +85,10 @@ class Materializer:
     def __init__(self, gate: ConventionGate, templates: dict[str, str] | None = None) -> None:
         """Build a materializer that renders payloads through the Gate using `templates`."""
         self._gate = gate
-        # Caller templates override the built-in pass-through stub.
         self._templates = {**_BUILTIN_TEMPLATES, **(templates or {})}
 
     def materialize(self, raw_payload: object, created: str | None = None) -> WriteResult:
-        """Validate, render, and write a payload as a materialized note.
-
-        Writes through the Gate with ``mode=COMPUTE`` so materialize-only
-        ``@type``s are accepted; ``directory`` is passed through verbatim (the
-        caller owns routing, as materialize-only types often have no schema
-        route). The note ``body`` is exposed to the template as ``$body``.
-        """
+        """Validate, render, and write a payload as a materialized note."""
         payload = parse_payload(raw_payload)
         if payload.template not in self._templates:
             raise MaterializePayloadError(

@@ -1,19 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Rob Fischer
-#
 # SPDX-License-Identifier: Apache-2.0
 
-"""The Gate's AUDIT collaborator — scan the vault for drift and heal it.
-
-Extracted from ConventionGate under vault-mcp#5294 (gate.py was 1173 LOC over a
-600 block). DELEGATION, not inheritance: ConventionGate holds one of these and
-forwards to it, so the collaborator is a name a reader can find rather than a
-position in an MRO.
-
-It takes the gate itself and reads `self._gate._io`, `._schema`, `._linter`,
-`._diff_sink` and the sibling collaborators through it. That back-reference is
-the explicit cost of the pattern — the state stays single-sourced on the gate
-rather than being copied into each collaborator, where it could drift.
-"""
+"""The Gate's AUDIT collaborator — scan the vault for drift and heal it."""
 
 from __future__ import annotations
 
@@ -25,19 +13,8 @@ from vault_mcp.lint import LintCandidate
 from vault_mcp.provenance import Actor, WriteMode
 from vault_mcp.schema import RouteError
 
-# Own logger, not the gate's. Beyond correct provenance in the log record,
-# ruff's BLE001 permits a blind except whose body calls log.exception — but only
-# when it can SEE that `log` is a logger, which an imported one hides.
 log = logging.getLogger(__name__)
 
-# A note that vanished (KeyError from a fake IO's dict), went missing on disk
-# (OSError), or fails the Gate's own read contract (ObsidianIOError) is a scan
-# skip, not an audit failure. Named rather than an inline `except (A, B, C):`
-# so ruff format has nothing to renormalize between this repo's py314 ceiling
-# and the fleet gate's py311 floor — PEP 758 makes the parenthesized and bare
-# spellings interchangeable on 3.14, and the formatter picks one per
-# target-version, which disagreed with itself across the two configs this
-# repo is linted under.
 _NOTE_READ_ERRORS = (KeyError, OSError, ObsidianIOError)
 
 if TYPE_CHECKING:
@@ -64,15 +41,7 @@ class GateAuditor:
         resolve: bool = False,
         all_dirs: bool = False,
     ) -> dict[str, Any]:
-        """Scan a directory (or the whole vault) for schema drift; optionally heal.
-
-        ``resolve=False`` reports every drifted note and writes nothing.
-        ``resolve=True`` corrects each note's deterministic faults (deprecated-key
-        renames, dead-key drops, status repairs, routing relocation), re-lints the
-        corrected target state, and rewrites the note only when that state is
-        clean — uncorrectable faults (unknown tags, missing required fields,
-        untyped notes) are reported for a human, never guessed.
-        """
+        """Scan a directory (or the whole vault) for schema drift; optionally heal."""
         scope = "" if all_dirs else directory
         paths = self._gate._io.list_notes(scope, recursive=True)
         notes: list[dict[str, Any]] = []
@@ -174,7 +143,7 @@ class GateAuditor:
                     }
                 )
         except RouteError:
-            pass  # no resolvable route — not a routing-drift signal
+            pass
         return drift
 
     def _heal(

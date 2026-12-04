@@ -1,27 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Rob Fischer
-#
 # SPDX-License-Identifier: Apache-2.0
 
-"""The Bases parser — YAML and markdown into the dataclasses.
-
-Split out of bases.py under vault-mcp#5294 (1400 LOC, over the 600 block).
-`vault_mcp.bases` re-exports everything public, so no import site moved.
-"""
-
-# VERIFY: `dict[str, Any]` at the JSON boundary, and only there.
-#
-# An MCP tool return IS a JSON object, so the value type is open by the
-# protocol's own contract — pinning it to a TypedDict per verb would encode a
-# wire shape the client is free to ignore, and would still be `Any` one level
-# down where Obsidian's REST payloads and YAML frontmatter arrive untyped.
-# Measured 2026-08-22: of 276 `Any` in this package, 127 are `-> dict[str, Any]`
-# verb returns and 34 are `list[dict[str, Any]]` rows of the same. This is a
-# stated decision at the boundary, not an unexamined default.
-#
-# What is NOT excused by it: a BARE `: Any` or `-> Any` on anything that is not
-# that boundary. Those were audited to zero in this package on the same date —
-# the survivors are three sites in the Bases formula evaluator, each carrying
-# its own VERIFY where it sits.
+"""The Bases parser — YAML and markdown into the dataclasses."""
 
 from __future__ import annotations
 
@@ -50,22 +30,11 @@ from vault_mcp.bases_model import (
 
 log = logging.getLogger(__name__)
 
-# ---------------------------------------------------------------------------
-# Dataclasses
-# ---------------------------------------------------------------------------
-
 
 _HASLINK_RE = re.compile(r'^file\.hasLink\(\s*"([^"]+)"\s*\)$')
 _COMPARISON_RE = re.compile(r'^((?:file\.\w+|note\["[^"]+"\]|[a-zA-Z_]\w*))\s*(==|!=)\s*"([^"]*)"$')
 
 
-# The two operators _COMPARISON_RE can capture, mapped rather than compared.
-#
-# `op = "eq" if operator == "==" else "neq"` was a mutation site whose `>=`
-# variant agrees with `==` on both of the only values the regex admits — so no
-# test could kill it. A lookup states the mapping directly and leaves no
-# operator behind, and it fails loudly on a third operator instead of silently
-# calling it "neq".
 _OPERATOR_OPS = {"==": "eq", "!=": "neq"}
 
 
@@ -94,11 +63,6 @@ def _parse_filter_predicate(pred: str) -> FilterNode:
         return FilterNode(op=op, field=normalized_field, value=val)
 
     return FilterNode(op="eq", field=pred, value="")
-
-
-# ---------------------------------------------------------------------------
-# Parser — filter tree (T010)
-# ---------------------------------------------------------------------------
 
 
 def _build_filter_tree(raw: object) -> FilterNode | None:
@@ -139,20 +103,12 @@ def _build_filter_tree(raw: object) -> FilterNode | None:
                     remaining_children.append(child)
 
         if len(remaining_children) == 1:
-            # Unpacked, not indexed: under a len==1 guard `[0]` and `[-1]` are
-            # the same element, so the index was a mutation site with no
-            # killable answer. Unpacking asserts the length it already checked.
             (only_child,) = remaining_children
             return only_child
         if remaining_children:
             return FilterNode(op="and", children=remaining_children)
 
     return None
-
-
-# ---------------------------------------------------------------------------
-# Parser — YAML to dataclass (T012)
-# ---------------------------------------------------------------------------
 
 
 def parse_base_yaml(raw: dict[str, Any], yaml_text: str, line_number: int) -> Base:
@@ -244,11 +200,6 @@ def parse_base_yaml(raw: dict[str, Any], yaml_text: str, line_number: int) -> Ba
         raw_yaml=yaml_text,
         line_number=line_number,
     )
-
-
-# ---------------------------------------------------------------------------
-# Parser — file-level (T013)
-# ---------------------------------------------------------------------------
 
 
 def parse_file(file_path: Path) -> ParsedFile:

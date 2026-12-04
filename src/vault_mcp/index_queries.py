@@ -1,16 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Rob Fischer
-#
 # SPDX-License-Identifier: Apache-2.0
 
-"""The index's QUERY collaborator — frontmatter, filename, recency and note reads.
-
-Extracted from VaultIndex under vault-mcp#5294 (index.py was 845 LOC over a 600
-block). DELEGATION, not inheritance: VaultIndex holds one of these and forwards,
-so a reader looking for `read_note` finds IndexQueries by name.
-
-Reads index state — `_content`, `_by_name`, `_mtime`, `_inbound`, `_outbound`,
-`vault` — through the back-reference, keeping it single-sourced on the index.
-"""
+"""The index's QUERY collaborator — frontmatter, filename, recency and note reads."""
 
 from __future__ import annotations
 
@@ -27,8 +18,6 @@ from vault_mcp.parsers import (
     strip_frontmatter,
 )
 
-# Own logger: ruff's BLE001 only permits a log-and-degrade blind except where it
-# can see `log` is a logger, which an imported one hides.
 log = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
@@ -114,10 +103,7 @@ class IndexQueries:
         return candidates[:limit]
 
     def read_note(self, stem_or_path: str) -> dict[str, Any]:
-        """Read a note by wikilink stem or vault-relative path.
-
-        Returns {frontmatter, body, path} with resolved wikilinks per Q7.
-        """
+        """Read a note by wikilink stem or vault-relative path."""
         target_path: Path | None = None
 
         if "/" in stem_or_path or stem_or_path.endswith(".md"):
@@ -181,21 +167,18 @@ class IndexQueries:
             else:
                 resolved_links.append({"stem": stem, "resolution": "unresolved"})
 
-        # Resolve base embeds (T008, T009, T010, T014, T015)
         resolved_embeds: list[dict[str, Any]] = []
         for m in BASE_EMBED_RE.finditer(body):
             token = m.group(0)
             target_stem = m.group(1).strip()
             view_name = m.group(2).strip() if m.group(2) else None
 
-            # Only resolve if it's a .base file or has a view name
             if not (target_stem.endswith(".base") or view_name):
                 continue
 
             stem = target_stem.removesuffix(".md").removesuffix(".base")
             matches = self._index.by_name.get(stem, [])
 
-            # Filter matches to prefer .base if it ends in .base
             if target_stem.endswith(".base"):
                 matches = [p for p in matches if p.suffix == ".base"]
 
@@ -236,7 +219,6 @@ class IndexQueries:
             if not pf.bases:
                 continue
 
-            # Execute first base
             base = pf.bases[0]
             if view_name:
                 view_names = [v.name for v in base.views]

@@ -1,27 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Rob Fischer
-#
 # SPDX-License-Identifier: Apache-2.0
 
-"""The Bases data model — the dataclasses and the module constants.
-
-Split out of bases.py under vault-mcp#5294 (1400 LOC, over the 600 block).
-`vault_mcp.bases` re-exports everything public, so no import site moved.
-"""
-
-# VERIFY: `dict[str, Any]` at the JSON boundary, and only there.
-#
-# An MCP tool return IS a JSON object, so the value type is open by the
-# protocol's own contract — pinning it to a TypedDict per verb would encode a
-# wire shape the client is free to ignore, and would still be `Any` one level
-# down where Obsidian's REST payloads and YAML frontmatter arrive untyped.
-# Measured 2026-08-22: of 276 `Any` in this package, 127 are `-> dict[str, Any]`
-# verb returns and 34 are `list[dict[str, Any]]` rows of the same. This is a
-# stated decision at the boundary, not an unexamined default.
-#
-# What is NOT excused by it: a BARE `: Any` or `-> Any` on anything that is not
-# that boundary. Those were audited to zero in this package on the same date —
-# the survivors are three sites in the Bases formula evaluator, each carrying
-# its own VERIFY where it sits.
+"""The Bases data model — the dataclasses and the module constants."""
 
 from __future__ import annotations
 
@@ -31,10 +11,6 @@ from dataclasses import dataclass, field
 from typing import Any
 
 log = logging.getLogger(__name__)
-
-# ---------------------------------------------------------------------------
-# Dataclasses
-# ---------------------------------------------------------------------------
 
 
 @dataclass
@@ -149,17 +125,6 @@ class ValidationResult:
     warnings: list[dict[str, Any]]
 
 
-# ---------------------------------------------------------------------------
-# Globals & Constants
-# ---------------------------------------------------------------------------
-
-# Flags INLINE as `(?sm)` rather than `re.DOTALL | re.MULTILINE`.
-#
-# The combined form is a mutation site with no killable answer: DOTALL is 16 and
-# MULTILINE is 8, disjoint bits, so `|`, `^` and `+` all fold to 56 and no test
-# can separate them. That is not a reason to exempt the site — it is a reason to
-# write the flags where there is no operator to mutate. Verified identical:
-# same `.flags` value, same extractions.
 _BASE_BLOCK_RE = re.compile(r"(?sm)^```base\s*\n(.*?)^```")
 
 _NOTE_KEY_RE = re.compile(r'^note\["([^"]+)"\]$')
@@ -182,7 +147,6 @@ _SUMMARY_RE = re.compile(r"^(\w+)(?:\((.+)\))?$")
 
 def _classify_formula_tier(expression: str) -> int:
     """Classify formula into Tier 1 (simple) or Tier 2 (complex)."""
-    # Simple Tier 1 matches
     if _NOTE_KEY_RE.match(expression):
         return 1
     if expression.startswith("file."):
@@ -197,19 +161,9 @@ def _classify_formula_tier(expression: str) -> int:
         ):
             return 1
 
-    # Any operators or parentheses require the Tier 2 evaluator.
-    #
-    # A `for pat in _TIER2_PATTERNS` loop used to sit above this, listing
-    # "html(", "if(", ".map(", ".join(", ".replace(" and ".toString(". It was
-    # DEAD: every entry ends in "(", so this check already returned 2 for all
-    # of them and the loop could not change an outcome. The mutation gate found
-    # it — `for pat in []` survived, which is the signature of a branch that
-    # never decides anything. Verified equivalent over 2,628 inputs before
-    # removal, not argued. (vault-mcp#5294 follow-up.)
     if any(op in expression for op in ("+", "==", "!=", "(", "=>")):
         return 2
 
-    # Fallback: simple word matches (property access) stay in Tier 1
     if re.match(r"^[a-zA-Z_]\w*$", expression):
         return 1
 
@@ -227,10 +181,7 @@ def _parse_summary(name: str, expression: str) -> Summary:
 
 
 def extract_base_blocks(text: str) -> list[tuple[str, int]]:
-    """Extract base fenced code blocks from markdown text.
-
-    Returns list of (yaml_content, 1-based line_number) tuples.
-    """
+    """Extract base fenced code blocks from markdown text."""
     results: list[tuple[str, int]] = []
     for m in _BASE_BLOCK_RE.finditer(text):
         start_offset = m.start()

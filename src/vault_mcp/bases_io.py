@@ -1,27 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Rob Fischer
-#
 # SPDX-License-Identifier: Apache-2.0
 
-"""Bases serialization, writing and validation.
-
-Split out of bases.py under vault-mcp#5294 (1400 LOC, over the 600 block).
-`vault_mcp.bases` re-exports everything public, so no import site moved.
-"""
-
-# VERIFY: `dict[str, Any]` at the JSON boundary, and only there.
-#
-# An MCP tool return IS a JSON object, so the value type is open by the
-# protocol's own contract — pinning it to a TypedDict per verb would encode a
-# wire shape the client is free to ignore, and would still be `Any` one level
-# down where Obsidian's REST payloads and YAML frontmatter arrive untyped.
-# Measured 2026-08-22: of 276 `Any` in this package, 127 are `-> dict[str, Any]`
-# verb returns and 34 are `list[dict[str, Any]]` rows of the same. This is a
-# stated decision at the boundary, not an unexamined default.
-#
-# What is NOT excused by it: a BARE `: Any` or `-> Any` on anything that is not
-# that boundary. Those were audited to zero in this package on the same date —
-# the survivors are three sites in the Bases formula evaluator, each carrying
-# its own VERIFY where it sits.
+"""Bases serialization, writing and validation."""
 
 from __future__ import annotations
 
@@ -43,15 +23,6 @@ from vault_mcp.bases_model import (
 )
 
 log = logging.getLogger(__name__)
-
-# ---------------------------------------------------------------------------
-# Dataclasses
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
-# Serializer
-# ---------------------------------------------------------------------------
 
 
 def _serialize_filter_node(node: FilterNode) -> dict[str, Any]:
@@ -124,11 +95,6 @@ def _serialize_base(base: Base) -> dict[str, Any]:
     return result
 
 
-# ---------------------------------------------------------------------------
-# Writer
-# ---------------------------------------------------------------------------
-
-
 def _base_dict_to_yaml(base_dict: dict[str, Any]) -> str:
     return yaml.dump(
         base_dict,
@@ -155,15 +121,6 @@ def write_base_to_file(
     blocks = list(_BASE_BLOCK_RE.finditer(text))
 
     if not blocks:
-        # Exactly ONE blank line between existing content and the new block,
-        # whatever the file already ends with.
-        #
-        # The previous form computed a separator and then unconditionally
-        # overwrote it: the `"\n"` branch could never survive, because the
-        # second condition was true in every case that produced it. Dead, and
-        # it also gave a file ending in a single newline TWO blank lines while
-        # the other two cases got one. Found by asserting the output rather
-        # than just `written` — mutants on both lines had been surviving.
         if not text or text.endswith("\n\n"):
             separator = ""
         elif text.endswith("\n"):
@@ -174,14 +131,6 @@ def write_base_to_file(
         return {"written": True, "action": "appended", "base_index": 0}
 
     if base_index is None:
-        # UNPACKED, not length-compared.
-        #
-        # The zero-block case already returned via the append path, so `blocks`
-        # always holds at least one here — and on a list that is never empty
-        # EVERY spelling of the length check has an equivalent mutant: `== 1`
-        # matches `<= 1`, and `> 1` matches `!= 1`. I wrote it both ways and the
-        # gate reported a survivor both times. Unpacking states "exactly one"
-        # with no comparison at all, so there is no operator left to mutate.
         try:
             (_only_block,) = blocks
         except ValueError:
@@ -207,10 +156,6 @@ def write_base_to_file(
     return {"written": True, "action": "updated", "base_index": base_index}
 
 
-# ---------------------------------------------------------------------------
-# Validator
-# ---------------------------------------------------------------------------
-
 _YAML_SPECIAL_CHARS = set(":{}[]#&*!|>'\"-%@`")
 
 
@@ -220,12 +165,6 @@ def validate_base(base_dict: dict[str, Any]) -> ValidationResult:
     warnings: list[dict[str, Any]] = []
 
     try:
-        # No formatting keywords: this dump exists ONLY to be re-parsed on the
-        # next line, so flow style and key order cannot affect the outcome.
-        # They were mutation sites with no killable answer — the round-trip
-        # succeeds either way — which is a sign they were never load-bearing.
-        # The formatting that IS load-bearing lives in _base_dict_to_yaml,
-        # where it is asserted.
         dumped = yaml.dump(base_dict)
         yaml.safe_load(dumped)
     except yaml.YAMLError as e:
@@ -290,11 +229,6 @@ def validate_base(base_dict: dict[str, Any]) -> ValidationResult:
                     {
                         "type": "unquoted_special_char",
                         "message": f"Value contains YAML special characters: {obj!r}",
-                        # `path`, not `path or None`: the string branch is
-                        # only ever reached from the dict/list recursion below,
-                        # which always passes a non-empty path, so the `or None`
-                        # arm could never fire. It was a dead sub-expression
-                        # carrying a live mutant.
                         "location": path,
                     }
                 )
