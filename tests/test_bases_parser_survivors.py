@@ -2,47 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Behavioural coverage for bases_parser — the branches the happy path skips.
-
-Second of four, one per module, closing the survivors the #5294 split surfaced.
-bases_parser measured 78.4% honest with 22 real survivors.
-
-THREE OF THE 22 I FIRST DECLARED UNKILLABLE. That was Option C, and Rob's rule
-is that there is no Option C — either my analysis is wrong or the code is. All
-three are now resolved in code rather than excused, and the notes below are kept
-because the REASONING each site required is the useful part:
-
-  line 81  RESOLVED: now a `_OPERATOR_OPS` lookup, so no comparison remains.
-           It had been `op = "eq" if operator == "==" else "neq"`, mutated to `>=`. The
-           operator comes from _COMPARISON_RE group 2, whose alternation is
-           exactly `(==|!=)`. On "==" both yield "eq"; on "!=" both yield "neq"
-           (because "!" is 0x21 and "=" is 0x3D, so "!=" sorts BELOW "=="). The
-           regex constrains the domain to the two values on which `>=` and `==`
-           agree, so no input separates them.
-
-  line 132 RESOLVED: now unpacked as `(only_child,) = remaining_children`.
-           It had been `return remaining_children[0]` mutated to `[-1]`, guarded three lines
-           above by `if len(remaining_children) == 1`. With exactly one element
-           those index the same object by construction.
-
-  line 28  RESOLVED by Rob's ruling: killed with a test asserting the module
-           binds no type-only name at runtime (see test_bases_eval_survivors.py,
-           TestModuleRuntimeImportSurface). It had been `if TYPE_CHECKING:`
-           mutated to `if not TYPE_CHECKING:`. At runtime
-           TYPE_CHECKING is False, so the mutant merely executes an import the
-           module never uses at runtime — `from __future__ import annotations`
-           makes the annotation a string. Killing it would mean asserting on the
-           module's import internals, and ruff's flake8-type-checking rules
-           already own that placement — but "the linter owns it" was a
-           justification for leaving a mutant alive, not a reason it could not
-           be killed. It could.
-
-WHAT THE REMAINING 19 HAVE IN COMMON: they are the ERROR and SKIP paths.
-parse_file has two whole branches — the `.base` arm and the fenced-block arm —
-and the suite drove valid input through one of them. Every `continue` that
-skips a bad item, every line_number stamped onto an error, and both arms of the
-read-failure guard were unasserted.
-"""
+"""Behavioural coverage for bases_parser — the branches the happy path skips."""
 
 from __future__ import annotations
 
@@ -62,12 +22,7 @@ from vault_mcp.bases_parser import (
 
 
 class TestNoneChildrenAreSkipped:
-    """`if child is not None` — the arm that drops an unparseable child.
-
-    Mutated to `child is None` it appends the None and drops the real node, and
-    to `not child is not None` likewise. Nothing fed the tree a child that
-    parses to None, so neither changed an outcome.
-    """
+    """A child that fails to parse is dropped."""
 
     def test_a_none_child_is_dropped_and_the_real_one_kept(self):
         node = _build_filter_tree({"and": [None, 'status == "active"']})
@@ -78,13 +33,11 @@ class TestNoneChildrenAreSkipped:
         assert node.children[0].field == "note.status"
 
     def test_every_child_being_none_yields_no_node(self):
-        """`if children:` below it — an all-None list collapses to None rather
-        than to an `and` node wrapping nothing."""
+        """An all-None child list collapses to None."""
         assert _build_filter_tree({"and": [None, None]}) is None
 
     def test_children_are_real_nodes_not_nones(self):
-        """The mutant that inverts the test appends None INTO children, which a
-        length check alone would not notice."""
+        """None children are not appended to the children list."""
         node = _build_filter_tree({"or": [None, 'a == "1"', None, 'b == "2"']})
         assert node is not None
         assert node.children is not None
@@ -93,25 +46,10 @@ class TestNoneChildrenAreSkipped:
 
 
 class TestNonLogicalKeyScalarBranch:
-    """`if child is not None` at the SCALAR arm of a non-logical key.
-
-    _build_filter_tree has THREE guards spelled identically, and they are not
-    interchangeable:
-
-      the `and`/`or`/`not` loop           — covered above
-      the non-logical key, LIST value     — covered by test_bases_parse_io
-      the non-logical key, SCALAR value   — nothing reached it
-
-    I initially wrote the class above and assumed it covered all three. It did
-    not: those tests drive the logical-key loop, and the mutation gate said so
-    by leaving this arm alive through a full re-measure. The two arms take
-    different paths for the same-looking input, which is the whole reason a
-    survivor is worth reading rather than counting.
-    """
+    """A scalar value of a non-logical key skips None children."""
 
     def test_a_scalar_predicate_under_a_plain_key_returns_the_leaf(self):
-        """The mutant skips the real child instead of the None one, leaving
-        `remaining_children` empty and returning None."""
+        """The real child is kept and the None child is skipped."""
         node = _build_filter_tree({"x": 'a == "1"'})
         assert node is not None
         assert node.field == "note.a"
@@ -126,9 +64,7 @@ class TestNonLogicalKeyScalarBranch:
         assert _build_filter_tree({"x": None}) is None
 
     def test_a_scalar_value_discards_its_key_but_a_list_value_keeps_it(self):
-        """The asymmetry the two arms encode, pinned so neither can drift into
-        the other. A scalar collapses to the predicate itself; a list is wrapped
-        in a node named for the key."""
+        """Logical and scalar arms treat children asymmetrically."""
         scalar = _build_filter_tree({"x": 'a == "1"'})
         listed = _build_filter_tree({"x": ['a == "1"']})
         assert scalar is not None
@@ -138,12 +74,7 @@ class TestNonLogicalKeyScalarBranch:
 
 
 class TestViewSkipContinues:
-    """`continue` -> `break` in the views loop.
-
-    A non-dict view is skipped and the NEXT one still parses. With `break` the
-    rest of the list is silently dropped — indistinguishable unless a valid view
-    follows an invalid one.
-    """
+    """The views loop continues past a bad view."""
 
     def test_a_valid_view_after_an_invalid_one_still_parses(self):
         base = parse_base_yaml({"views": ["not-a-dict", {"name": "V", "type": "table"}]}, "", 1)
@@ -167,11 +98,7 @@ class TestViewSkipContinues:
 
 
 class TestColumnSizesGuard:
-    """`if not isinstance(col_sizes, dict): col_sizes = {}` — both arms.
-
-    Dropping the `not` keeps a bad value and discards a good one. Only a test
-    that exercises BOTH a dict and a non-dict can tell the versions apart.
-    """
+    """col_sizes falls back to an empty dict when not a dict."""
 
     def test_a_dict_of_column_sizes_survives(self):
         base = parse_base_yaml({"views": [{"name": "V", "columnSizes": {"a": 10}}]}, "", 1)
@@ -188,12 +115,7 @@ class TestColumnSizesGuard:
 
 
 class TestUnreadableFile:
-    """`except (OSError, UnicodeDecodeError)` — BOTH members, and the 0.
-
-    Each mutant swaps one member for a class that cannot be raised here, so
-    killing them needs a test that actually triggers each exception. Nothing did:
-    every existing test handed parse_file a readable file.
-    """
+    """A read error of either type yields line 0."""
 
     def test_a_missing_file_is_reported_not_raised(self, tmp_path):
         result = parse_file(tmp_path / "does-not-exist.base")
@@ -202,8 +124,7 @@ class TestUnreadableFile:
         assert "Could not read file" in result.errors[0]["message"]
 
     def test_undecodable_bytes_are_reported_not_raised(self, tmp_path):
-        """The UnicodeDecodeError arm. read_text(encoding="utf-8") raises on
-        these bytes, and the guard must catch it like any other read failure."""
+        """A non-UTF-8 file reports a decode error."""
         target = tmp_path / "binary.base"
         target.write_bytes(b"\xff\xfe\x00\x80 not utf-8")
         result = parse_file(target)
@@ -211,15 +132,13 @@ class TestUnreadableFile:
         assert "Could not read file" in result.errors[0]["message"]
 
     def test_a_read_failure_stamps_line_number_zero(self, tmp_path):
-        """0, not 1 and not -1: there is no line to point at when the file
-        could not be opened, and 0 is the value that cannot be mistaken for a
-        real 1-based line."""
+        """Line 0 is reported when the file cannot be read."""
         result = parse_file(tmp_path / "missing.base")
         assert result.errors[0]["line_number"] == 0
 
 
 class TestDotBaseArm:
-    """The `.base`-suffix branch: its line numbers and its suffix test."""
+    """A .base file reports its line numbers and suffix."""
 
     def test_a_base_file_parses_at_line_one(self, tmp_path):
         target = tmp_path / "v.base"
@@ -244,14 +163,7 @@ class TestDotBaseArm:
         assert result.errors[0]["line_number"] == 1
 
     def test_the_suffix_test_is_equality_not_ordering(self, tmp_path):
-        """`suffix == ".base"` mutated to `<=`.
-
-        ".b" sorts BELOW ".base" (it is a proper prefix), so `<=` is true for it
-        while `==` is not. A `.b` file holding a bare YAML mapping therefore
-        parses as a base under the mutant and yields nothing under the original
-        — which is the correct behaviour, since only `.base` files carry a
-        bare base.
-        """
+        """Only a .base suffix is accepted."""
         target = tmp_path / "v.b"
         target.write_text("filters: null\nviews: []\n", encoding="utf-8")
         result = parse_file(target)
@@ -260,12 +172,7 @@ class TestDotBaseArm:
 
 
 class TestFencedBlockArmContinues:
-    """Both `continue`s in the block loop -> `break`.
-
-    A bad block must skip to the next one. With `break` every later block is
-    dropped, so only a file whose FIRST block is bad and whose SECOND is good
-    can tell them apart.
-    """
+    """The block loop continues past a bad block."""
 
     def test_a_good_block_after_malformed_yaml_still_parses(self, tmp_path):
         target = tmp_path / "notes.md"
@@ -288,8 +195,7 @@ class TestFencedBlockArmContinues:
         assert "must be a mapping" in result.errors[0]["message"]
 
     def test_each_block_error_carries_its_own_line_number(self, tmp_path):
-        """Not a constant: the block arm stamps the BLOCK's line, which is what
-        distinguishes it from the `.base` arm's hardcoded 1."""
+        """The block arm stamps the block's own line number."""
         target = tmp_path / "notes.md"
         target.write_text(
             "intro\n\n```base\n- a\n```\n\nmore\n\n```base\n- b\n```\n",

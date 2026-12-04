@@ -175,7 +175,7 @@ class TestBackoff:
 
 
 class TestContentTypes:
-    """Phase 7: raw content body + content-type support."""
+    """Raw content body and content-type support."""
 
     def test_post_with_jsonlogic_content_type(self):
         client = ObsidianRESTClient(key_path=None)
@@ -228,13 +228,7 @@ class TestContentTypes:
 
 
 class TestPatchTargetEncoding:
-    """PATCH header targeting: explicit v2 version + type-dependent Target encoding.
-
-    The Local REST API (5.x) answers 40084 to ``Target-Type``/``Target`` headers
-    without ``Markdown-Patch-Version`` (issue vault-mcp#15410). Semantics under
-    ``2`` per the API's raw-content-mode docs: a heading Target is the JSON path
-    array, percent-encoded; block/frontmatter Targets are the plain key.
-    """
+    """PATCH header targeting: explicit v2 version + type-dependent Target encoding."""
 
     def _client(self):
         client = ObsidianRESTClient(key_path=None)
@@ -353,11 +347,7 @@ class TestPatchTargetEncoding:
 
 
 class TestTrashNameCollision:
-    """delete must pick a free ``.trash/`` name (issue vault-mcp#15410, fault 3).
-
-    ``.trash/`` is unindexed, so a leftover same-named file makes the REST PUT
-    fail ``File already exists`` even though the vault never saw it.
-    """
+    """delete picks a free ``.trash/`` name."""
 
     def _io(self, taken: set[str]):
         client = MagicMock()

@@ -2,14 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Unit tests for vault_mcp.phdb_client — the atom-emit write surface.
-
-Atom Emit (#138): per-type payload contracts (#140) and the emit envelope
-POSTed to phdb's HTTP ``/emit`` route (#720). vault-mcp is a pure client — it
-no longer opens phdb's DB — so the poster is injected and faked here: no
-SQLite, no live phdb. The session_events INSERT + column contract now live in
-phdb's emit_event (tested there).
-"""
+"""Unit tests for vault_mcp.phdb_client — the atom-emit write surface."""
 
 from __future__ import annotations
 
@@ -30,11 +23,6 @@ from vault_mcp.phdb_client import (
     validate_atom,
 )
 
-#: The `born_token` an AtomResult carries. Named `_VALUE`, not `_TOKEN`: S106
-#: fires on a string LITERAL at a credential-shaped keyword and S105 fires on a
-#: credential-shaped NAME, so a constant only answers the finding if its own
-#: name stays clear of the word. Nothing here is a credential — the atom is
-#: constructed offline and never sent.
 _BORN_VALUE = "abc123"
 
 
@@ -95,7 +83,7 @@ class TestValidation:
 
     def test_missing_required_field_rejected(self):
         with pytest.raises(AtomError) as exc:
-            validate_atom("tension", {"position_a": "speed"})  # missing position_b
+            validate_atom("tension", {"position_a": "speed"})
         assert "position_b" in str(exc.value)
 
     def test_unknown_field_rejected(self):
@@ -145,7 +133,7 @@ class TestEmit:
         assert "boom" in str(exc.value)
 
     def test_missing_event_id_raises_unavailable(self):
-        poster = _FakePoster({"ok": True})  # success flag but no id
+        poster = _FakePoster({"ok": True})
         with pytest.raises(PhdbUnavailableError):
             emit_atom("decision", {"polarity": "for"}, post=poster)
 
@@ -184,4 +172,4 @@ class TestEmit:
         poster = _FakePoster({"ok": True, "event_id": 9})
         with pytest.raises(AtomError):
             emit_atom("decision", {"bad": 1}, post=poster)
-        assert poster.calls == []  # validation fails before the POST
+        assert poster.calls == []

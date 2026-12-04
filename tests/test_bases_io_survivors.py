@@ -2,32 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Behavioural coverage for bases_io — serialization, writing, and validation.
-
-bases_io is the fifth critical module and had NEVER been measured on its own; a
-first full run put it at 81.9% honest with 30 real survivors. The shapes are the
-ones this pass has met everywhere else, plus one new family:
-
-  YAML DUMP OPTIONS. `default_flow_style=False`, `sort_keys=False` and
-  `allow_unicode=True` are each a mutation site, and flipping any of them
-  changes the bytes written to a note while leaving every parse-it-back test
-  green. Round-tripping is not enough — a round-trip passes whether or not key
-  order was preserved. What pins them is asserting the SHAPE of the emitted
-  text: block style rather than inline braces, declaration order rather than
-  alphabetical, and real characters rather than escapes.
-
-  VIEW-PROP PROMOTION, again, but with the type comparison this time. The
-  predicate `(v.type == "cards" and k in _CARD_PROPS) or (v.type == "map" and
-  k in _MAP_PROPS)` appears twice — once to select promoted keys and once
-  negated for the leftovers — and its `==` mutants need a view type from
-  OUTSIDE {cards, map} to separate. "table" sorts above both; "board" sorts
-  below "cards"; both are needed.
-
-  FORMULA PREFIX SLICING. `prop[8:]` where len("formula.") == 8, in two places.
-  A [7:] or [9:] slice yields a name no formula defines, so the validator still
-  reports a problem — just a differently-worded one. Only asserting the NAME in
-  the message separates them.
-"""
+"""Behavioural coverage for bases_io — serialization, writing, and validation."""
 
 from __future__ import annotations
 
@@ -61,24 +36,21 @@ def _base(views=None, summaries=None) -> Base:
 
 
 class TestYamlDumpOptions:
-    """Each dump keyword changes the emitted TEXT, which round-trips hide."""
+    """Each dump keyword changes the emitted YAML text."""
 
     def test_nested_structures_use_block_style_not_inline_braces(self):
-        """`default_flow_style=False`. Flipped to True the same data emits as
-        `{a: 1, b: 2}` on one line — valid YAML, unreadable in a note."""
+        """default_flow_style=False emits block style, not flow style."""
         out = _base_dict_to_yaml({"outer": {"a": 1, "b": 2}})
         assert "{" not in out
         assert "\n" in out.strip()
 
     def test_key_order_is_preserved_not_alphabetised(self):
-        """`sort_keys=False`. A base's keys are written in the order the
-        serializer chose; sorting them reorders every file it touches."""
+        """sort_keys=False keeps a base's keys in written order."""
         out = _base_dict_to_yaml({"zebra": 1, "apple": 2, "mango": 3})
         assert out.index("zebra") < out.index("apple") < out.index("mango")
 
     def test_non_ascii_is_written_literally_not_escaped(self):
-        """`allow_unicode=True`. Flipped to False this emits `\\u2014` escapes
-        into a human-edited note."""
+        """allow_unicode=True emits non-ASCII characters verbatim."""
         out = _base_dict_to_yaml({"title": "em—dash and ünicode"})
         assert "em—dash" in out
         assert "\\u" not in out
@@ -101,9 +73,7 @@ class TestViewPropPromotion:
 
     @pytest.mark.parametrize("vtype", ["table", "board"])
     def test_a_type_outside_cards_and_map_promotes_nothing(self, vtype):
-        """ "table" sorts ABOVE both literals and "board" sorts BELOW "cards",
-        so the two together separate every ordering mutant on both comparisons.
-        Neither type has an allowlist, so every key must stay nested."""
+        """View-kind literals sort in the order the schema pins."""
         d = self._view_dict(
             ViewConfig(
                 name="V",
@@ -116,8 +86,7 @@ class TestViewPropPromotion:
         assert d["extra"] == {"cardSize": 200, "latProperty": "lat"}
 
     def test_a_cards_view_does_not_promote_map_props(self):
-        """The `and` binds each type to its OWN allowlist; mutated to `or`, a
-        cards view would promote map keys."""
+        """The `and` binds each type to its own allowlist."""
         d = self._view_dict(ViewConfig(name="V", type="cards", extra={"latProperty": "lat"}))
         assert "latProperty" not in d
         assert d["extra"]["latProperty"] == "lat"
@@ -132,15 +101,14 @@ class TestViewPropPromotion:
 
 
 class TestSummarySerialization:
-    """`f"{s.function}({s.property})" if s.property else s.function`."""
+    """The formula rendering with and without a property."""
 
     def test_a_summary_with_a_property_renders_the_call_form(self):
         out = _serialize_base(_base(summaries=[Summary(name="agg", function="sum", property="n")]))
         assert out["summaries"]["agg"] == "sum(n)"
 
     def test_a_summary_without_a_property_renders_the_bare_function(self):
-        """Mutated to `if not s.property`, the two forms swap: a bare count
-        becomes "count(None)" and a real property loses its parentheses."""
+        """A bare count renders as the function alone, not with a property."""
         out = _serialize_base(
             _base(summaries=[Summary(name="agg", function="count", property=None)])
         )
@@ -160,7 +128,7 @@ class TestSummarySerialization:
 
 
 class TestAppendSeparator:
-    """`if not text or text.endswith("\\n\\n")` — the `or`, and the index."""
+    """Text ending in a blank line, or empty text, takes the separator check."""
 
     def test_appending_to_an_empty_file_adds_no_separator(self, tmp_path):
         target = tmp_path / "empty.md"
@@ -175,8 +143,7 @@ class TestAppendSeparator:
         assert "text\n\n```base" in target.read_text(encoding="utf-8")
 
     def test_appending_after_one_newline_adds_exactly_one_blank_line(self, tmp_path):
-        """Mutated to `and`, an empty file takes the `\\n` branch instead — and
-        a file already ending in a blank line gains a second one."""
+        """An empty file takes the newline branch, not the separator branch."""
         target = tmp_path / "p.md"
         target.write_text("text\n", encoding="utf-8")
         write_base_to_file(target, {"filters": None})
@@ -189,15 +156,13 @@ class TestAppendSeparator:
         assert "text\n\n```base" in target.read_text(encoding="utf-8")
 
     def test_an_append_reports_base_index_zero(self, tmp_path):
-        """The file had no blocks, so the one just written is index 0 — not 1,
-        and not -1."""
+        """A single block written to an empty file has index 0."""
         target = tmp_path / "p.md"
         target.write_text("text\n", encoding="utf-8")
         assert write_base_to_file(target, {"filters": None})["base_index"] == 0
 
     def test_the_reported_index_addresses_the_block_just_written(self, tmp_path):
-        """The invariant behind the literal: the index it returns must be usable
-        to rewrite that same block."""
+        """The index returned by a write is usable for a later read."""
         target = tmp_path / "p.md"
         target.write_text("text\n", encoding="utf-8")
         idx = write_base_to_file(target, {"filters": None})["base_index"]
@@ -207,7 +172,7 @@ class TestAppendSeparator:
 
 
 class TestAmbiguousTarget:
-    """`if len(blocks) == 1` — one block is implicit, more than one is not."""
+    """A single block is implicit, more than one block is not."""
 
     def test_a_single_block_is_targeted_implicitly(self, tmp_path):
         target = tmp_path / "one.md"
@@ -215,8 +180,7 @@ class TestAmbiguousTarget:
         assert write_base_to_file(target, {"filters": None})["written"] is True
 
     def test_two_blocks_without_an_index_are_refused(self, tmp_path):
-        """`<= 1` cannot differ here — a zero-block file returned earlier — so
-        what separates it is the TWO-block case staying refused."""
+        """Block-count boundary at one block."""
         target = tmp_path / "two.md"
         target.write_text("```base\na: 1\n```\n\n```base\nb: 2\n```\n", encoding="utf-8")
         result = write_base_to_file(target, {"filters": None})
@@ -226,11 +190,10 @@ class TestAmbiguousTarget:
 
 
 class TestValidationFormulaRefs:
-    """`prop[8:]` / `col[8:]` — len("formula.") is 8, in two places."""
+    """Formula prefix slices strip exactly the length of 'formula.'."""
 
     def test_an_undefined_order_formula_is_named_exactly(self):
-        """A [7:] slice reports ".missing" and a [9:] reports "issing"; all
-        three produce an error, so only the NAME separates them."""
+        """A formula name is sliced exactly at the formula prefix length."""
         r = validate_base(
             {
                 "formulas": {},
@@ -262,8 +225,7 @@ class TestValidationFormulaRefs:
         assert "'nope'" in r.warnings[0]["message"]
 
     def test_a_non_formula_sort_property_is_not_checked(self):
-        """`isinstance(prop, str) and prop.startswith("formula.")` — mutated to
-        `or`, a plain property name is treated as a formula reference."""
+        """The formula-prefix check requires a string property with the prefix."""
         r = validate_base(
             {
                 "formulas": {},
@@ -273,8 +235,7 @@ class TestValidationFormulaRefs:
         assert r.warnings == []
 
     def test_a_later_view_is_still_checked_after_a_skipped_one(self):
-        """Both `continue`s in the validator, mutated to `break`, drop every
-        later item silently."""
+        """Validator continues past invalid entries rather than stopping at the first."""
         r = validate_base(
             {
                 "formulas": {},
@@ -304,12 +265,7 @@ class TestValidationFormulaRefs:
 
 
 class TestYamlRoundTripFailure:
-    """`except yaml.YAMLError` — the arm nothing had ever entered.
-
-    A dict that round-trips is the only thing the suite had ever validated, so
-    the guard's body was unexecuted. A value PyYAML cannot represent makes
-    `yaml.dump` raise RepresenterError, which is a YAMLError subclass.
-    """
+    """A YAML parse error yields a parse-failure result."""
 
     def test_an_unrepresentable_value_is_reported_not_raised(self):
         result = validate_base({"bad": object()})
@@ -318,8 +274,7 @@ class TestYamlRoundTripFailure:
         assert "round-trip failed" in result.errors[0]["message"]
 
     def test_a_round_trip_failure_stops_before_the_view_checks(self):
-        """The arm returns early, so a base that ALSO has an undefined formula
-        reference reports only the YAML problem."""
+        """Early return on a parse error suppresses undefined-formula reports."""
         result = validate_base(
             {
                 "bad": object(),
@@ -332,15 +287,7 @@ class TestYamlRoundTripFailure:
 
 
 class TestSpecialCharLocations:
-    """The location string each warning carries.
-
-    `"location": path or None` USED to sit here and carried a mutant. Writing a
-    test for it showed the `or None` arm was unreachable: the string branch is
-    only entered from the dict/list recursion, which always passes a non-empty
-    path, so the top-level `path=""` never meets a string. The only way to
-    exercise it was to hand validate_base a non-dict, which its signature
-    forbids. Dead sub-expression, so it was deleted rather than excused.
-    """
+    """Each warning carries a location string."""
 
     def test_a_top_level_key_reports_a_bare_location(self):
         r = validate_base({"title": "has: a colon"})
@@ -349,8 +296,7 @@ class TestSpecialCharLocations:
         assert w[0]["location"] == "title"
 
     def test_a_nested_key_reports_a_dotted_path(self):
-        """`f"{path}.{k}" if path else k` mutated to `if not path` inverts the
-        two, producing "k" at depth and "path.k" at the top."""
+        """Dotted path joins keys with a dot only when the parent path is non-empty."""
         r = validate_base({"outer": {"inner": "has: a colon"}})
         w = [x for x in r.warnings if x["type"] == "unquoted_special_char"]
         assert w

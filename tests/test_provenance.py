@@ -2,11 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Unit tests for vault_mcp.provenance — the single-axis provenance spectrum.
-
-Covers Provenance System (#68): closed-enum taxonomy, context-derived
-stamping, and the no-silent-downgrade transition rule.
-"""
+"""Unit tests for vault_mcp.provenance — the single-axis provenance spectrum."""
 
 from __future__ import annotations
 
@@ -115,12 +111,9 @@ class TestTransition:
 
 class TestSchemaLink:
     def test_canonical_levels_match_valid_fixture(self):
-        # The schema fixture declares the same 7 levels as the canonical spectrum.
         from vault_mcp.schema import load_schema
 
         schema = load_schema(ROOT / "tests" / "fixtures" / "schema" / "valid.schema.yml")
-        # forge-testkit: assert-exempt: validate_schema_levels is -> None and
-        # raises on a mismatch, so "did not raise" is the result being checked.
         validate_schema_levels(schema.provenance_levels)
 
     def test_mismatched_levels_rejected(self):

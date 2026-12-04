@@ -2,14 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Bulk-carve driver tests (C6) — proven via fixtures / dry-run, never a live sweep.
-
-Every test injects a fake file lister + a fake ``dissolve_one``; no real vault
-file is written or deleted. Covers the HADES_URL-unset pre-flight refusal, the
-dry-run selection, the live per-file write->verify->delete (faked), the fail-safe
-on a per-file error, governance exclusion, the acted-on limit, and the
-Calliope-backed dissolution-wave mapper.
-"""
+"""Bulk-carve driver tests, run on fixtures and dry-runs only."""
 
 from __future__ import annotations
 
@@ -21,15 +14,14 @@ from vault_mcp.carve import (
     documents_to_waves,
 )
 
-# A fixture "vault" listing — dissolvable + governance + unlisted, mixed.
 FIXTURE_FILES = [
     "Brain Soup/Idea One.md",
     "Brain Soup/Idea Two.md",
     "Records/A Record.md",
     "Entities/Books/Book.md",
-    "System/Pantheon/WBS/Plan.md",  # governance — stays
-    "Garden/Canon/Voice.md",  # unlisted — stays (fail-safe)
-    "attachments/pic.png",  # non-md — stays
+    "System/Pantheon/WBS/Plan.md",
+    "Garden/Canon/Voice.md",
+    "attachments/pic.png",
 ]
 
 
@@ -41,7 +33,7 @@ def _lister(files: list[str]):
 
 
 class _RecordingDissolver:
-    """Records the files it was asked to dissolve; configurable failure."""
+    """Records the files asked to dissolve; failure is configurable."""
 
     def __init__(self, fail_on: set[str] | None = None) -> None:
         self.dissolved: list[str] = []
@@ -56,9 +48,6 @@ class _RecordingDissolver:
             "written": [{"table": "documents", "id": 1}],
             "deleted": True,
         }
-
-
-# -- pre-flight ---------------------------------------------------------------
 
 
 def test_preflight_refuses_when_hades_url_unset() -> None:
@@ -91,10 +80,7 @@ def test_unset_hades_url_short_circuits_the_whole_sweep() -> None:
     assert d["ok"] is False
     assert d["preflight"]["error"] == "hades_url_unset"
     assert d["scanned"] == 0
-    assert dissolver.dissolved == []  # nothing touched
-
-
-# -- dry-run selection --------------------------------------------------------
+    assert dissolver.dissolved == []
 
 
 def test_dry_run_selects_scope_policied_files_and_touches_nothing() -> None:
@@ -108,11 +94,10 @@ def test_dry_run_selects_scope_policied_files_and_touches_nothing() -> None:
     d = report.to_dict()
     assert d["dry_run"] is True
     assert d["scanned"] == len(FIXTURE_FILES)
-    # 4 dissolvable (2 Brain Soup + 1 Records + 1 Entities); 3 stay.
     assert d["selected"] == 4
     assert d["skipped"] == 3
     assert d["dissolved"] == 0
-    assert dissolver.dissolved == []  # dry-run never calls dissolve_one
+    assert dissolver.dissolved == []
 
     would = {f["path"] for f in d["files"] if f["action"] == "would-dissolve"}
     assert would == {
@@ -121,7 +106,6 @@ def test_dry_run_selects_scope_policied_files_and_touches_nothing() -> None:
         "Records/A Record.md",
         "Entities/Books/Book.md",
     }
-    # Governance / unlisted / non-md are all skipped.
     reasons = {f["path"]: f["reason"] for f in d["files"] if f["action"] == "skipped"}
     assert reasons["System/Pantheon/WBS/Plan.md"] == "protected-pillar"
     assert reasons["Garden/Canon/Voice.md"] == "unlisted-pillar-default-stay"
@@ -137,9 +121,6 @@ def test_open_decisions_ride_on_the_report() -> None:
     d = report.to_dict()
     assert any("SCOPE CUT UNCONFIRMED" in x for x in d["open_decisions"])
     assert any("OBSIDIAN DISPOSITION" in x for x in d["open_decisions"])
-
-
-# -- live sweep (faked dissolve) ----------------------------------------------
 
 
 def test_live_sweep_dissolves_each_selected_file_once() -> None:
@@ -159,13 +140,10 @@ def test_live_sweep_dissolves_each_selected_file_once() -> None:
         "Entities/Books/Book.md",
         "Records/A Record.md",
     ]
-    # Governance was never handed to the dissolver.
     assert "System/Pantheon/WBS/Plan.md" not in dissolver.dissolved
 
 
 def test_fail_safe_records_failure_and_keeps_going() -> None:
-    # A per-file failure must not halt the sweep, and (content-never-lost) the
-    # dissolver's own write->verify->delete leaves the file in place.
     dissolver = _RecordingDissolver(fail_on={"Brain Soup/Idea One.md"})
     report = bulk_carve(
         list_files=_lister(FIXTURE_FILES),
@@ -175,7 +153,7 @@ def test_fail_safe_records_failure_and_keeps_going() -> None:
     )
     d = report.to_dict()
     assert d["failed"] == 1
-    assert d["dissolved"] == 3  # the other three still went through
+    assert d["dissolved"] == 3
     failed = [f for f in d["files"] if f["action"] == "failed"]
     assert failed[0]["path"] == "Brain Soup/Idea One.md"
     assert failed[0]["reason"] == "boom"
@@ -209,12 +187,8 @@ def test_limit_caps_acted_on_files() -> None:
     d = report.to_dict()
     assert d["dissolved"] == 2
     assert len(dissolver.dissolved) == 2
-    # The rest of the dissolvable files are skipped-by-limit, not dropped.
     limited = [f for f in d["files"] if f["reason"] == "limit-reached"]
     assert len(limited) == 2
-
-
-# -- the dissolution-wave mapper (list_dissolution_waves repoint) -------------
 
 
 def test_documents_to_waves_projects_the_calliope_record() -> None:

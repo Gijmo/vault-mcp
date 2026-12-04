@@ -13,8 +13,6 @@ from vault_mcp.settings import get_settings
 
 
 def test_version() -> None:
-    # Assert a valid X.Y.Z version rather than a frozen literal, so the test
-    # survives version bumps instead of rotting into a CI break.
     assert re.fullmatch(r"\d+\.\d+\.\d+", __version__)
 
 
@@ -23,7 +21,6 @@ def test_settings_load() -> None:
 
 
 def test_health_surface() -> None:
-    # Born-with operational contract from the local health module.
     state = current_health()
     assert state.live is True
     assert state.ready is True

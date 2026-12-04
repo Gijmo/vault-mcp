@@ -2,12 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Tests for the Hades write client (the strangled-concern seam).
-
-All offline — the transport is injected. Covers the pure result parsing
-(structured content, text fallback, isError, rpc error), the never-raise
-transport boundary, and the entity-payload -> verb-args mapping.
-"""
+"""Tests for the Hades write client (the strangled-concern seam)."""
 
 from __future__ import annotations
 
@@ -25,30 +20,14 @@ from vault_mcp.hades_client import (
     write_entity_typed,
 )
 
-#: The bearer the injected transport never checks. Named for its ROLE rather
-#: than for the parameter, because it is not a credential: every test in this
-#: module injects a fake transport that answers from a dict, so nothing is
-#: dialled and there is nothing to authenticate to. S106 reads the KEYWORD and
-#: fires on a string LITERAL, so binding the value stops the rule applying — and
-#: a name carrying "token" would just move the finding to S105, which reads the
-#: NAME.
 _REQUIRED_BUT_UNUSED = "t"
 _REQUIRED_BUT_UNUSED_ALT = "tok"
 
-#: What the tartarus_emit reply CARRIES BACK, asserted on rather than sent. Same
-#: reasoning, opposite direction: this one is a value the code under test
-#: returns, so it is not even an input. Named `_VALUE`, not `_TOKEN`: the first
-#: draft called it `_ECHOED_BORN_TOKEN` and S105 fired on the CONSTANT — the
-#: rule reads the name, so moving a literal behind a credential-shaped name
-#: relocates the finding instead of answering it.
 _ECHOED_BORN_VALUE = "bt-1"
 
 
 def _rpc_result(result: dict[str, Any]) -> dict[str, Any]:
     return {"jsonrpc": "2.0", "id": 2, "result": result}
-
-
-# -- parse_tool_result (pure) --------------------------------------------------
 
 
 def test_parse_prefers_structured_content() -> None:
@@ -96,9 +75,6 @@ def test_parse_unparseable_text_maps_to_ok_false() -> None:
     assert out["ok"] is False
 
 
-# -- call_verb transport boundary ----------------------------------------------
-
-
 def _ok_pair(result: dict[str, Any]) -> list[tuple[int, str]]:
     return [
         (200, json.dumps({"jsonrpc": "2.0", "id": 1, "result": {}})),
@@ -123,15 +99,12 @@ def test_call_verb_initializes_then_calls() -> None:
 
 
 def test_call_verb_transport_fault_never_raises() -> None:
-    # `post(url, headers, init)` — hades_client calls the transport
-    # POSITIONALLY, so the names are free. This double answers by raising.
     def boom(_url: str, _headers: dict[str, str], _body: dict[str, Any]) -> tuple[int, str]:
         raise OSError("connection refused")
 
     out = call_verb("x", {}, url="http://h/mcp/", token=_REQUIRED_BUT_UNUSED, transport=boom)
     assert out["ok"] is False
     assert "unreachable" in out["error"]
-    # the dialed URL is in the error, so a stale HADES_URL is diagnosable
     assert "http://h/mcp/" in out["error"]
 
 
@@ -146,9 +119,6 @@ def test_call_verb_non_200_maps_to_ok_false() -> None:
     )
     assert out["ok"] is False
     assert "503" in out["error"]
-
-
-# -- entity payload mapping ------------------------------------------------------
 
 
 def test_write_entity_typed_maps_the_phdb_payload() -> None:
@@ -184,9 +154,6 @@ def test_write_entity_typed_maps_the_phdb_payload() -> None:
     assert call_body["params"]["name"] == "harmonia_write_entity_typed"
     assert call_body["params"]["arguments"]["schema_type"] == "Book"
     assert call_body["params"]["arguments"]["fields"]["author"] == "Frank Herbert"
-
-
-# -- read_document (the materialize leg — F10: the _note container surface) ----
 
 
 def test_read_document_materializes_by_container_id() -> None:
@@ -250,8 +217,6 @@ def test_read_document_miss_is_an_empty_list() -> None:
                     "code": "not_found",
                     "detail": "nope.md",
                 },
-                # The wire's isError text carries the error prefix — this is
-                # what parse_tool_result maps into {ok: False, error}.
                 "content": [{"type": "text", "text": "not_found: nope.md"}],
                 "isError": True,
             }
@@ -284,19 +249,7 @@ def test_a_refusal_that_is_not_a_miss_is_not_an_empty_list() -> None:
 
 
 def test_every_calliope_call_site_uses_the_star_prefixed_verb() -> None:
-    """The U6 cutover's names, pinned at all three call sites.
-
-    This is the regression that shipped: the gateway namespaced its verbs by
-    star and these callers kept the bare ones, so every vault->store read and
-    write returned ``unknown verb`` — invisibly, because ``call_verb`` maps a
-    refusal to ``{ok: False, error}`` rather than raising. Measured 2026-08-13:
-    a sweep of 176 WBS plans produced 176 errors and zero reads.
-
-    The old test asserted ``"read_documents"`` while being NAMED for the
-    prefixed verb, so the suite was green the entire time. Asserting every call
-    site here is what makes that failure mode impossible to reintroduce one
-    function at a time.
-    """
+    """Verb names are the same at all three call sites."""
     seen: dict[str, str] = {}
 
     def record() -> FakeTransport:
@@ -332,16 +285,11 @@ def test_every_calliope_call_site_uses_the_star_prefixed_verb() -> None:
 
 
 def test_read_document_transport_fault_never_raises() -> None:
-    # `post(url, headers, init)` — hades_client calls the transport
-    # POSITIONALLY, so the names are free. This double answers by raising.
     def boom(_url: str, _headers: dict[str, str], _body: dict[str, Any]) -> tuple[int, str]:
         raise OSError("connection refused")
 
     out = read_document(1, url="http://h/mcp/", token=_REQUIRED_BUT_UNUSED, transport=boom)
     assert out["ok"] is False
-
-
-# -- emit_session_event (the C1 atom leg) --------------------------------------
 
 
 def test_emit_session_event_calls_tartarus_emit() -> None:
@@ -394,8 +342,6 @@ def test_emit_session_event_defaults_missing_payload_to_empty() -> None:
 
 
 def test_emit_session_event_transport_fault_never_raises() -> None:
-    # `post(url, headers, init)` — hades_client calls the transport
-    # POSITIONALLY, so the names are free. This double answers by raising.
     def boom(_url: str, _headers: dict[str, str], _body: dict[str, Any]) -> tuple[int, str]:
         raise OSError("connection refused")
 

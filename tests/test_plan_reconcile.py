@@ -2,11 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Tests for the automatic re-dissolve trigger (F4).
-
-No threads, no clock, no network: the loop's decision logic is a pure function
-over an injected sweep, which is the whole reason it is shaped that way.
-"""
+"""Tests for the automatic re-dissolve trigger."""
 
 from __future__ import annotations
 
@@ -45,9 +41,6 @@ def _report(*records: PlanDriftRecord) -> PlanSweepReport:
     return PlanSweepReport(dry_run=False, directory="d", records=list(records))
 
 
-# ── the cheap gate ──────────────────────────────────────────────────────────
-
-
 def test_gate_says_stale_when_disk_is_newer(tmp_path: Path) -> None:
     f = tmp_path / "p.md"
     f.write_text("x", encoding="utf-8")
@@ -68,12 +61,11 @@ def _set_mtime(path: Path, iso: str) -> None:
 
 
 def test_gate_compares_instants_across_offsets(tmp_path: Path) -> None:
-    """Disk is 2026-10-17T22:11:45Z; the same second spelled in Eastern is not newer."""
+    """A timestamp in another zone for the same instant is not newer."""
     f = tmp_path / "p.md"
     f.write_text("x", encoding="utf-8")
     _set_mtime(f, "2026-10-17T22:11:45+00:00")
     root = str(tmp_path)
-    # Lexically "2026-10-17T18..." < "2026-10-17T22..." would call these stale.
     for same in (
         "2026-10-17T18:11:45.000000-04:00",
         "2026-10-17T22:11:45+00:00",
@@ -81,9 +73,7 @@ def test_gate_compares_instants_across_offsets(tmp_path: Path) -> None:
         "2026-10-17T22:11:46Z",
     ):
         assert not is_probably_stale("p.md", vault_root=root, stored_mtime=same)
-    # One second behind on disk's clock, in an offset that sorts after it.
     assert is_probably_stale("p.md", vault_root=root, stored_mtime="2026-10-17T18:11:44-04:00")
-    # Eastern text that sorts lexically AFTER the Z text but is an hour older.
     assert is_probably_stale("p.md", vault_root=root, stored_mtime="2026-10-17T21:11:45.5+00:00")
 
 
@@ -108,14 +98,14 @@ def test_parse_instant() -> None:
     assert parse_instant("2026-10-17T22:11:45.188Z") == want
     assert parse_instant("2026-10-17T22:11:45.188000+00:00") == want
     assert parse_instant("2026-10-17T18:11:45.188000-04:00") == want
-    assert parse_instant("2026-10-17T22:11:45.188") == want  # naive -> UTC
+    assert parse_instant("2026-10-17T22:11:45.188") == want
     assert parse_instant("") is None
     assert parse_instant(None) is None
     assert parse_instant("soon") is None
 
 
 def test_gate_is_conservative_when_the_clock_is_unknown(tmp_path: Path) -> None:
-    """An unknown clock must fall through to the hash, never assume current."""
+    """An unknown clock falls through to the hash, never assumes current."""
     (tmp_path / "p.md").write_text("x", encoding="utf-8")
     assert is_probably_stale("p.md", vault_root=str(tmp_path), stored_mtime=None)
 
@@ -131,7 +121,7 @@ def test_gate_is_conservative_when_the_file_is_unstattable(
 
 
 def test_gated_records_are_marked_and_skip_the_store_read() -> None:
-    """The gate must skip work without the report claiming a verified check."""
+    """The gate skips work without the report claiming a verified check."""
     reads: list[str] = []
 
     def read_stored(p: str) -> StoredCopy | None:
@@ -144,7 +134,7 @@ def test_gated_records_are_marked_and_skip_the_store_read() -> None:
         read_stored=read_stored,
         build_payload=lambda p, _r: {"source_path": p},
         write_stored=lambda _p: {"ok": True},
-        cheap_gate=lambda p: p == "a.md",  # only a.md may be stale
+        cheap_gate=lambda p: p == "a.md",
     )
     assert reads == ["a.md"], "b.md must not hit the store"
     by = {r.source_path: r for r in report.records}
@@ -154,7 +144,7 @@ def test_gated_records_are_marked_and_skip_the_store_read() -> None:
 
 
 def test_gate_never_suppresses_a_write_on_its_own() -> None:
-    """A gate that says 'stale' still needs the hash to authorise a write."""
+    """A stale gate result still needs the hash to authorise a write."""
     body = "unchanged"
     from vault_mcp.plan_freshness import body_hash
 
@@ -171,12 +161,9 @@ def test_gate_never_suppresses_a_write_on_its_own() -> None:
         build_payload=lambda p, _r: {"source_path": p},
         write_stored=_write_stored,
         refresh=True,
-        cheap_gate=lambda _p: True,  # gate says "check it"
+        cheap_gate=lambda _p: True,
     )
     assert writes == [], "the hash said current, so nothing may be written"
-
-
-# ── one reconcile pass ──────────────────────────────────────────────────────
 
 
 def test_pass_with_no_change_writes_nothing_and_stays_quiet(
@@ -220,7 +207,7 @@ def test_pass_reports_per_plan_errors(caplog: pytest.LogCaptureFixture) -> None:
 
 
 def test_a_failing_pass_does_not_raise() -> None:
-    """One bad pass must never kill the loop — that restores the old defect."""
+    """A failing pass does not stop the loop."""
 
     def explode() -> PlanSweepReport:
         raise RuntimeError("store down")
@@ -229,9 +216,6 @@ def test_a_failing_pass_does_not_raise() -> None:
     assert out["ok"] is False
     assert "store down" in out["error"]
     assert out["refreshed"] == 0
-
-
-# ── configuration ───────────────────────────────────────────────────────────
 
 
 def test_reconcile_is_on_by_default() -> None:
@@ -246,7 +230,6 @@ def test_reconcile_can_be_disabled() -> None:
 def test_interval_defaults_and_validates() -> None:
     assert reconcile_interval({}) == DEFAULT_INTERVAL_SECONDS
     assert reconcile_interval({"VAULT_MCP_PLAN_RECONCILE_SECONDS": "60"}) == 60
-    # garbage and non-positive values fall back rather than busy-loop
     assert (
         reconcile_interval({"VAULT_MCP_PLAN_RECONCILE_SECONDS": "nope"}) == DEFAULT_INTERVAL_SECONDS
     )
@@ -281,8 +264,6 @@ def test_enabled_loop_starts_a_daemon_thread_and_waits_first() -> None:
     assert thread.daemon is True
     assert called == [], "no sweep may run at startup"
 
-
-# ── auth refusal: abort the sweep, back off the loop ───────────────────────
 
 _REFUSAL = "calliope_materialize_note: caller not permitted (unmapped subject)"
 

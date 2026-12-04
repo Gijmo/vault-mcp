@@ -2,11 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Unit tests for vault_mcp.schema against single-file schema fixtures.
-
-Covers Schema Engine (#45): config loading + validation, tag-glossary
-lookup, and pillar routing.
-"""
+"""Unit tests for vault_mcp.schema against single-file schema fixtures."""
 
 from __future__ import annotations
 
@@ -44,7 +40,6 @@ class TestLoad:
 
     def test_explicit_path_overrides_env(self, monkeypatch: pytest.MonkeyPatch):
         monkeypatch.setenv("VAULT_MCP_SCHEMA", str(FIXTURES / "does-not-exist.yml"))
-        # explicit valid path must win over the (broken) env var
         schema = load_schema(VALID)
         assert "Knowledge" in schema.pillars
 
@@ -254,8 +249,6 @@ class TestAuthorTypeVocabulary:
         assert schema.normalize_author_type("external") == "external"
 
     def test_blank_returns_blank_no_default(self):
-        # Unlike status, author_type injects no default — a blank value is left
-        # blank so the Gate can re-derive it from author_level.
         schema = load_schema(VALID)
         assert schema.normalize_author_type("") == ""
         assert schema.normalize_author_type(None) == ""
