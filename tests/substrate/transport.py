@@ -2,14 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""A scriptable HTTP transport: records calls, returns queued (status, text).
-
-Lives here rather than in the test module because
-`[tool.forge_testkit_lint] substrate_pkg = "tests.substrate"` makes this the
-only sanctioned home for a `Fake*`/`Stub*` class — the rule that stops one
-double being hand-rolled once per module, which is how five separate
-`FakeVault` classes came to exist.
-"""
+"""Scriptable HTTP transport: records calls and returns queued (status, text)."""
 
 from __future__ import annotations
 

@@ -2,12 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Unit tests for the Audit epic — drift scan + heal through the Convention Gate.
-
-The healing path: scan a directory for schema drift, report it, and (with
-resolve=True) deterministically correct what is safely fixable while reporting
-the rest for a human. Writes only when the corrected note lints clean.
-"""
+"""Unit tests for the Audit epic: drift scan and heal through the Convention Gate."""
 
 from __future__ import annotations
 

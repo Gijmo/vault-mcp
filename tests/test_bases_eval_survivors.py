@@ -2,29 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Behavioural coverage for bases_eval — the filter and formula dispatch chains.
-
-Fourth and largest of the per-module passes. bases_eval measured 77.3% honest
-with 93 real survivors, and they concentrate in three pure functions that take
-plain arguments and return plain values, so nothing here needs an index.
-
-THE DOMINANT SHAPE, again: `==` mutated to `<=` / `>=` / `<` / `>` in a chain
-over literal names. A chain is only pinned when a test drives EVERY arm AND
-supplies an input from OUTSIDE the set of literals the chain names — because on
-the valid names alone, an ordering comparison usually agrees with equality.
-That is why several tests below pass a deliberately unrecognised op, field or
-expression: those are the inputs that separate the operators.
-
-THE FIXTURE SEPARATES EVERY ARM. One note, whose file properties all differ:
-
-    path "Sub/Alpha.md"   name "Alpha"   folder "Sub"   ext "md"
-                          path "Sub/Alpha.md"
-    frontmatter: status "active", count 3, tags ["t"]
-
-Plus a root note (folder "." -> "") and a note under a folder that sorts BELOW
-"." ("!Special"), which is the only input separating `folder == "."` from
-`folder <= "."`.
-"""
+"""Behavioural coverage for bases_eval filter and formula dispatch chains."""
 
 from __future__ import annotations
 
@@ -83,16 +61,11 @@ class TestFilterFieldChain:
         ],
     )
     def test_no_field_resolves_to_another_field_s_value(self, field, wrong):
-        """The mis-routing a mutated comparison causes. `file.ext <= "file.folder"`
-        is TRUE, so an `<=` mutant hands the extension arm's input to the folder
-        arm — which only shows if the two arms' values are asserted apart."""
+        """No field resolves to another field's value."""
         assert _filter(_leaf("eq", field, wrong)) is False
 
     def test_an_unknown_file_field_reads_frontmatter_not_a_file_property(self):
-        """`file.aaa` sorts BELOW "file.ext", "file.folder", "file.name" and
-        "file.path", so it is the single input that separates `==` from `<=` at
-        all four arms. It must fall through to the frontmatter lookup and find
-        nothing — not silently resolve to the extension or the path."""
+        """An unknown file.* field reads frontmatter, not a file property."""
         assert _filter(_leaf("eq", "file.aaa", "")) is True
         assert _filter(_leaf("eq", "file.aaa", "md")) is False
         assert _filter(_leaf("eq", "file.aaa", "Sub/Alpha.md")) is False
@@ -108,9 +81,7 @@ class TestRootFolderSentinel:
         assert _filter(_leaf("eq", "file.folder", "Sub")) is True
 
     def test_a_folder_sorting_below_dot_is_not_treated_as_root(self):
-        """ "!Special" < "." because "!" is 0x21 and "." is 0x2E, so `<=` and `<`
-        mutants blank it out as if it were the vault root. Folders named this way
-        are ordinary in Obsidian vaults."""
+        """A folder sorting below "." is not treated as root."""
         node = _leaf("eq", "file.folder", "!Special")
         assert _filter(node, rel="!Special/Note.md") is True
         assert _filter(_leaf("eq", "file.folder", ""), rel="!Special/Note.md") is False
@@ -135,9 +106,7 @@ class TestFilterOpChain:
         assert _filter(FilterNode(op="not", children=self._kids("no"))) is True
 
     def test_an_empty_and_is_true_but_an_empty_or_is_false(self):
-        """`(node.children or [])` mutated to `and []` turns every child list
-        into [], making `and` vacuously true and `or` vacuously false — which is
-        indistinguishable unless both are asserted with REAL children above."""
+        """An empty AND is true while an empty OR is false."""
         assert _filter(FilterNode(op="and", children=[])) is True
         assert _filter(FilterNode(op="or", children=[])) is False
         assert _filter(FilterNode(op="not", children=[])) is True
@@ -159,11 +128,7 @@ class TestFilterOpChain:
 
     @pytest.mark.parametrize("op", ["AND", "zzz", "aaa", "EQ", ""])
     def test_an_unrecognised_op_is_false(self, op):
-        """THE MASTER KEY for this chain. On the six valid ops an ordering
-        comparison mostly agrees with equality; an op from outside the set is
-        what separates them — "AND" <= "and", "zzz" > "or" and > "not", "aaa"
-        <= "eq". Each would capture the unknown op into a real arm. The correct
-        answer for all of them is the trailing `return False`."""
+        """An unrecognised op evaluates to False."""
         assert _filter(_leaf(op, "status", "active")) is False
 
 
@@ -181,8 +146,7 @@ class TestFormulaTierAndFileExprs:
         )
 
     def test_only_tier_two_uses_the_evaluator(self):
-        """`formula.tier == 2` mutated to `>= 2` sends tier 3 down the evaluator
-        path as well. A tier-3 formula must fall through to the literal chain."""
+        """Only tier 2 formulas use the evaluator."""
         assert self._formula('"x" + "y"', tier=2)[0] == "xy"
         assert self._formula('"x" + "y"', tier=3)[0] is None
 
@@ -199,16 +163,14 @@ class TestFormulaTierAndFileExprs:
         assert self._formula(expr)[0] == expected
 
     def test_no_file_expression_returns_another_s_value(self):
-        """`expr >= "file.name"` captures "file.path" and "file.ext"; the arms
-        are only separable because each returns a different string."""
+        """A file expression returns its own value, not another file property."""
         got = {
             e: self._formula(e)[0] for e in ("file.name", "file.folder", "file.path", "file.ext")
         }
         assert len(set(got.values())) == 4
 
     def test_a_bare_frontmatter_key_is_not_a_file_expression(self):
-        """ "zzz" >= "file.path" and >= "file.name", so those mutants return the
-        path or the stem for what is really a frontmatter lookup."""
+        """A bare frontmatter key is not treated as a file expression."""
         assert self._formula("status")[0] == "active"
         assert self._formula("status")[0] != "Sub/Alpha.md"
 
@@ -219,8 +181,7 @@ class TestFormulaTierAndFileExprs:
         assert self._formula("file.folder", rel="!Special/N.md")[0] == "!Special"
 
     def test_link_counts_use_the_right_direction(self):
-        """outbound has 2, inbound has 1 — distinct, so a swapped direction
-        changes the number."""
+        """Outbound and inbound link counts are not swapped."""
         assert self._formula("file.links.filter(x).length")[0] == 2
         assert self._formula("file.backlinks.filter(x).length")[0] == 1
 
@@ -246,13 +207,7 @@ def _ev(context=None, depth: int = 10, timeout: float = 0.1):
 
 
 class TestEvaluatorDefaults:
-    """`max_depth: int = 10` and `regex_timeout: float = 0.1`.
-
-    Asserted through BEHAVIOUR rather than by reading the attribute back: a
-    default is only worth pinning where it changes what the evaluator does, and
-    `assert ev.max_depth == 10` is the kind of value-equality check that passes
-    whether or not the number means anything.
-    """
+    """Evaluator defaults: max_depth is 10 and regex_timeout is 0.1."""
 
     def test_the_default_depth_admits_ten_nested_calls_and_refuses_eleven(self):
         ev = FormulaEvaluator({"a": 1})
@@ -265,8 +220,7 @@ class TestEvaluatorDefaults:
             ev2.evaluate(eleven)
 
     def test_the_default_regex_timeout_is_sub_second(self):
-        """0.1 mutated to 1.1 or -0.9 changes a real bound. A negative timeout
-        cannot bound anything and a 1.1s one is an order of magnitude over."""
+        """The default regex timeout is sub-second."""
         ev = FormulaEvaluator({})
         assert 0 < ev.regex_timeout < 1
 
@@ -278,11 +232,8 @@ class TestAttributeAndSubscript:
         assert _ev({"file.name": "N"}).evaluate("file.name") == "N"
 
     def test_a_non_file_name_is_not_a_file_attribute(self):
-        """`node.value.id == "file"` mutated to `<=` or `>=` captures other
-        names — "a" <= "file", "z" >= "file" — and would look up "a.attr"."""
-        # An ATTRIBUTE access, not a bare name — a bare name never reaches
-        # the guard. "a" sorts below "file" and "z" above it, so the pair
-        # separates `<=` from `>=`.
+        """A non-file name is not treated as a file attribute."""
+        # Attribute access; the pair separates `<=` from `>=`.
         ctx = {
             "a": {"attr": "right"},
             "z": {"attr": "right"},
@@ -292,8 +243,7 @@ class TestAttributeAndSubscript:
         assert _ev(ctx).evaluate("z.attr") == "right"
 
     def test_the_and_in_the_file_guard_requires_both_halves(self):
-        """Mutated to `or`, ANY attribute access on a non-Name value takes the
-        file branch. `x.y` where x is a dict must read the dict."""
+        """The file guard requires both halves of its and-condition."""
         assert _ev({"x": {"y": "v"}}).evaluate("x.y") == "v"
 
     def test_an_attribute_of_none_is_none(self):
@@ -323,16 +273,12 @@ class TestIfDispatch:
 
     @pytest.mark.parametrize("expr", ["_if_(1)", "_if_(1, 2)", "_if_(1,2,3,4)"])
     def test_if_requires_exactly_three_arguments(self, expr):
-        """`len(node.args) != 3` mutated to `> 3` accepts one and two args;
-        mutated to `< 3` accepts four. Both directions are asserted."""
+        """if requires exactly three arguments."""
         with pytest.raises(FormulaError):
             _ev({}).evaluate(expr)
 
     def test_the_depth_counter_is_restored_between_sibling_calls(self):
-        """`self._current_depth -= 1` mutated to `-= 0` never unwinds, so a
-        sequence of shallow sibling calls eventually trips the limit; mutated to
-        `-= 2` it unwinds too far. Nine siblings at depth 1 must all evaluate
-        under a max_depth of 2."""
+        """The depth counter is restored between sibling calls."""
         ev = FormulaEvaluator({"a": 1}, 2, 0.1)
         for _ in range(9):
             assert ev.evaluate('_if_(a == 1, "y", "n")') == "y"
@@ -349,8 +295,7 @@ class TestMethodDispatch:
     """html / map / join / replace / toString, and the unknown-method raise."""
 
     def test_html_returns_its_first_argument(self):
-        """`args[0] if args else ""` — mutated to `args[-1]` or `args[1]`, both
-        of which need a call with TWO arguments to show."""
+        """html returns its first argument."""
         assert _ev({}).evaluate('html("first", "second")') == "first"
 
     def test_html_with_no_arguments_is_empty(self):
@@ -360,8 +305,7 @@ class TestMethodDispatch:
         assert _ev({"xs": [1, 2]}).evaluate("xs.map(x => x)") == [1, 2]
 
     def test_map_requires_a_list_target(self):
-        """`method == "map" and isinstance(target, list)` — the `and` matters;
-        a non-list target must not enter the map arm."""
+        """map requires a list target."""
         with pytest.raises(FormulaError):
             _ev({"s": "notalist"}).evaluate("s.map(x => x)")
 
@@ -378,8 +322,7 @@ class TestMethodDispatch:
             _ev({"s": "ab"}).evaluate('s.join("-")')
 
     def test_replace_requires_two_arguments(self):
-        """`len(args) < 2` mutated to `!= 2` also rejects THREE arguments,
-        which the original accepts."""
+        """replace requires two arguments."""
         assert _ev({"s": "a-b"}).evaluate('s.replace("-", "+", "ignored")') == "a+b"
         with pytest.raises(FormulaError):
             _ev({"s": "ab"}).evaluate('s.replace("a")')
@@ -389,8 +332,7 @@ class TestMethodDispatch:
 
     @pytest.mark.parametrize("method", ["frobnicate", "aaa", "zzz"])
     def test_an_unknown_method_raises(self, method):
-        """Names sorting above and below every dispatched literal, so the
-        `>=` / `<=` mutants on map / join / toString are all separated."""
+        """An unknown method raises."""
         with pytest.raises(FormulaError):
             _ev({"s": "a"}).evaluate(f"s.{method}()")
 
@@ -407,12 +349,9 @@ class TestBinOpAndCompare:
         assert _ev({"a": None, "b": 5}).evaluate("a + b") == 5
 
     def test_list_concatenation_requires_both_sides_to_be_lists(self):
-        """`isinstance(left, list) and isinstance(right, list)` mutated to `or`
-        sends a list-plus-scalar down the list branch."""
+        """List concatenation requires both operands to be lists."""
         assert _ev({"a": [1], "b": [2]}).evaluate("a + b") == [1, 2]
-        # list + None falls through to the STRING branch and stringifies the
-        # list — it does not concatenate. Under the `or` mutant both operands
-        # enter the list branch and `["x"] + None` raises TypeError instead.
+        # list + None stringifies the list rather than concatenating.
         assert _ev({"a": ["x"], "b": None}).evaluate("a + b") == "['x']"
 
     def test_equality_and_inequality_disagree(self):
@@ -421,24 +360,14 @@ class TestBinOpAndCompare:
         assert _ev({"a": 1, "b": 2}).evaluate("a != b") is True
 
     def test_inequality_is_not_ordering_and_not_identity(self):
-        """`left != right` mutated to `left > right` or `left is not right`.
-        256 and 256 are equal but NOT the same object outside the small-int
-        cache, so `is not` reports True where `!=` reports False."""
+        """Inequality is neither ordering nor identity."""
         big = 256 * 4
         assert _ev({"a": big, "b": big * 1}).evaluate("a != b") is False
         assert _ev({"a": 1, "b": 2}).evaluate("a != b") is True
         assert _ev({"a": 2, "b": 1}).evaluate("a != b") is True
 
     def test_a_chained_comparison_is_refused_by_name(self):
-        """Matched on the MESSAGE, not just the type.
-
-        The chain is rejected by unpacking `node.ops`, whose ValueError the
-        Compare arm catches and re-raises as a named FormulaError. If that
-        `except ValueError` stops catching, the ValueError simply travels one
-        frame further and _visit's outer guard turns it into a FormulaError too
-        — same exception class, different message. A bare `pytest.raises(
-        FormulaError)` cannot tell the two apart, and did not.
-        """
+        """A chained comparison is refused by name in the error message."""
         with pytest.raises(FormulaError, match="Chained comparisons"):
             _ev({"a": 1, "b": 1, "c": 1}).evaluate("a == b == c")
 
@@ -469,16 +398,12 @@ class TestLambdaBinding:
     """`node.args.args[0].arg` — the FIRST parameter names the item."""
 
     def test_the_first_parameter_receives_the_item(self):
-        """Exercised through _eval_lambda directly, because the arrow-function
-        rewrite only recognises a SINGLE bare parameter — `(a, b) => a` is not
-        valid input to this evaluator. A two-parameter lambda is the only shape
-        that separates `args.args[0]` from `args.args[-1]`."""
+        """The first lambda parameter receives the item."""
         ev = _ev({})
         node = ev.evaluate("lambda first, second: first")
         assert isinstance(node, ast.Lambda)
         assert [a.arg for a in node.args.args] == ["first", "second"]
-        # binds the FIRST parameter; `[-1]` would bind "second" and leave
-        # "first" unresolved, yielding None.
+        # Binds the first parameter, not the last.
         assert ev._eval_lambda(node, "ITEM") == "ITEM"
 
     def test_a_single_parameter_arrow_still_maps(self):
@@ -490,13 +415,7 @@ class TestLambdaBinding:
 
 
 class TestModuleRuntimeImportSurface:
-    """`if TYPE_CHECKING:` -> `if not TYPE_CHECKING:` executes the block.
-
-    Rob's ruling: kill it, do not exempt it. The mutant binds a name the module
-    is supposed to reference only in annotations, and `from __future__ import
-    annotations` means nothing at runtime depends on it. Asserting the absence
-    is what makes the branch observable at all.
-    """
+    """TYPE_CHECKING-only code is not executed at runtime."""
 
     @pytest.mark.parametrize(
         ("module", "name"),
@@ -514,70 +433,46 @@ class TestModuleRuntimeImportSurface:
 
 
 class TestDispatchOutsideTheValidSet:
-    """Round two: the inputs that separate `==` from an ordering comparison.
-
-    Every one of these needed an op, method or function name from OUTSIDE the
-    set the chain names — on the valid names alone the operators agree, which
-    is why the first round left them alive.
-    """
+    """Inputs that separate == from an ordering comparison outside the valid op set."""
 
     def test_an_unknown_op_with_children_is_not_an_or(self):
-        """ "zzz" > "or" and >= "or". A childless unknown op cannot separate
-        them (both yield False), so this one carries a MATCHING child: the
-        mutant answers True by any()-ing it, the original returns False."""
+        """An unknown op with children is not treated as or."""
         child = FilterNode(op="eq", field="status", value="active")
         assert _filter(FilterNode(op="zzz", children=[child])) is False
 
     def test_an_unknown_op_with_a_non_matching_value_is_not_a_neq(self):
-        """ "zzz" >= "neq" routes into the neq arm, which reports True whenever
-        the value differs. The first round asserted with a value that MATCHED,
-        so neq answered False and agreed with the correct answer by luck."""
+        """An unknown op with a non-matching value is not treated as neq."""
         assert _filter(_leaf("zzz", "status", "different")) is False
         assert _filter(_leaf("neq", "status", "different")) is True
-        # "aaa" sorts BELOW "neq" where "zzz" sorts above it, so the two are
-        # needed together: one separates `>=`, the other `<=`.
+        # "aaa" and "zzz" together separate `>=` from `<=`.
         assert _filter(_leaf("aaa", "status", "different")) is False
         assert _filter(_leaf("aaa", "status", "active")) is False
 
     def test_a_function_name_below_if_is_not_treated_as_if(self):
-        """`func_name == "_if_"` mutated to `<=`. Underscore is 0x5F, so any
-        name starting with a capital sorts BELOW it."""
+        """A function name below "_if_" is not treated as if."""
         with pytest.raises(FormulaError, match="Unsupported function"):
             _ev({}).evaluate('ABC("a", "b", "c")')
 
     def test_replace_on_a_list_target_is_not_map(self):
-        """`method == "map"` mutated to `>=`: "replace" >= "map", and the map
-        arm additionally requires a list — so a list target with .replace()
-        is exactly the input that separates them."""
+        """replace on a list target is not map."""
         assert _ev({"xs": [1, 2]}).evaluate('xs.replace("1", "9")') == "[9, 2]"
 
     def test_tostring_on_a_list_target_is_not_join(self):
-        """`method == "join"` mutated to `>=` or to `or`: "toString" >= "join",
-        and the `or` form lets ANY list target enter the join arm. Either way a
-        list would come back joined rather than stringified."""
+        """toString on a list target is not join."""
         assert _ev({"xs": [1, 2]}).evaluate("xs.toString()") == "[1, 2]"
 
     def test_an_unknown_method_on_a_list_target_still_raises(self):
-        """`method == "join"` mutated to `<=`: "aaa" <= "join", so an unknown
-        method on a LIST would silently join instead of raising. The first
-        round used a string target, which the mutant leaves alone."""
+        """An unknown method on a list target still raises."""
         with pytest.raises(FormulaError):
             _ev({"xs": [1, 2]}).evaluate("xs.aaa()")
 
     def test_map_takes_its_lambda_from_the_first_argument(self):
-        """`node.args[0]` mutated to `[-1]` — only a two-argument call shows
-        it, because with one argument the indices coincide."""
+        """map takes its lambda from the first argument."""
         assert _ev({"xs": [1]}).evaluate('xs.map(x => x, "extra")') == [1]
 
 
 class TestDepthCounterUnwind:
-    """`self._current_depth -= 1` mutated to `-= 2`.
-
-    The first round ran nine shallow siblings and passed under both, because
-    over-unwinding only ever GRANTS headroom. What catches it is spending that
-    headroom: after a shallow call the counter must be back at zero, so a
-    too-deep nest still raises.
-    """
+    """The depth counter decrements by one on unwind."""
 
     def test_headroom_is_not_gained_by_a_previous_call(self):
         ev = FormulaEvaluator({"a": 1}, 2, 0.1)
@@ -602,28 +497,18 @@ class TestUnexpectedErrorArms:
     """The `except Exception` guards, which no test had ever entered."""
 
     def test_an_invalid_regex_is_reported_as_a_formula_error(self):
-        """_safe_replace's guard: an unterminated character class makes the
-        engine raise, and it must surface as a FormulaError rather than escape."""
+        """An invalid regex is reported as a FormulaError."""
         with pytest.raises(FormulaError, match="Regex error"):
             _ev({"s": "abc"}).evaluate('s.replace(/[/, "x")')
 
     def test_an_unsupported_operand_pair_is_reported_not_raised(self):
-        """_visit's outer guard.
-
-        Both operands must be non-str and non-list to reach the numeric arm —
-        dict + list takes the STRING branch and stringifies happily. dict + int
-        reaches `(left or 0) + (right or 0)` and raises a TypeError from Python
-        itself, which the guard must convert rather than let escape.
-        """
+        """An unsupported operand pair is reported rather than raised."""
         with pytest.raises(FormulaError, match="Visitor error"):
             _ev({"a": {"k": 1}, "b": 1}).evaluate("a + b")
 
     def test_a_call_whose_func_is_neither_a_name_nor_an_attribute(self):
-        """`isinstance(node, ast.Attribute)` in _get_func_name, mutated to
-        `not isinstance(...)`. A Name or an Attribute both still work under the
-        mutant; only a func node that is NEITHER reaches the difference."""
-        # Both versions raise FormulaError — the mutant by way of an
-        # AttributeError caught upstream — so only the MESSAGE separates them.
+        """A call whose func is neither a name nor an attribute is handled."""
+        # Both raise FormulaError; only the message tells them apart.
         with pytest.raises(FormulaError, match="Unsupported function"):
             _ev({"d": {"k": 1}}).evaluate('d["k"]()')
 
@@ -648,6 +533,5 @@ class TestTierTwoContextFolder:
         assert self._tier2("file.folder", "Sub/Alpha.md")[0] == "Sub"
 
     def test_a_folder_below_dot_is_not_blanked_in_the_context(self):
-        """ "!Special" sorts below "." — the only input separating `==` from
-        `<=` here, and the tier-2 build has its OWN copy of this guard."""
+        """A folder sorting below "." is not blanked in the context."""
         assert self._tier2("file.folder", "!Special/N.md")[0] == "!Special"

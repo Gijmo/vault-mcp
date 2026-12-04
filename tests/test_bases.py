@@ -47,9 +47,7 @@ def _vault_idx() -> VaultIndex:
     return idx
 
 
-# ===================================================================
-# Phase 2: Parser tests (T007)
-# ===================================================================
+# Phase 2: parser tests.
 
 
 class TestExtractBaseBlocks:
@@ -231,9 +229,7 @@ class TestTier2Formula:
         assert all(f.tier == 2 for f in base.formulas.values())
 
 
-# ===================================================================
-# Phase 3: Execution tests (T015)
-# ===================================================================
+# Phase 3: execution tests.
 
 
 class TestFilterEvaluation:
@@ -338,9 +334,7 @@ class TestFormulaEvaluation:
         for note in result.notes:
             tags = note["frontmatter"].get("tags", [])
             if tags:
-                # the tags_str formula under test, verbatim, in the Bases
-                # expression language rather than Python —
-                #     tags.map(t => "#" + t).join(", ")
+                # Bases formula tags.map(t => "#" + t).join(", ") under test.
                 expected = ", ".join(f"#{t}" for t in tags)
                 assert note["formulas"]["tags_str"] == expected
 
@@ -352,9 +346,7 @@ class TestFormulaEvaluation:
         result = execute_base(base, idx)
         assert len(result.warnings) == 0
         for note in result.notes:
-            # the full_path formula under test, verbatim, in the Bases
-            # expression language rather than Python —
-            #     file.folder + "/" + file.name + "." + file.ext
+            # Bases formula file.folder + "/" + file.name + "." + file.ext under test.
             expected = note["path"]
             assert note["formulas"]["full_path"] == expected
 
@@ -387,23 +379,7 @@ class TestFormulaEvaluation:
         assert "Max nesting depth" in result.warnings[0]["reason"]
 
     def test_regex_timeout_bounds_the_work(self):
-        """A pathological regex must cost about `regex_timeout`, not its full run.
-
-        THIS WAS xfail(strict=True) UNTIL #5310 LANDED, and before that it was a
-        test that passed by luck: the original asserted a "timed out" warning
-        appeared, which was a race, and it cost ~18 of the suite's 24 seconds
-        because it drove `execute_base` over every note in a fixture vault with
-        each catastrophic regex running to completion.
-
-        It is now a UNIT check on the evaluator, so the regex runs once rather
-        than once per note.
-
-        WHAT THIS ONE NO LONGER PROVES, which is why the next test exists.
-        `regex` does not merely bound `(a+)+b` — it optimises the pattern away
-        and returns in ~0.000s. So this asserts the CONTRACT (bounded work) and
-        would still pass if the timeout were removed entirely. The mechanism is
-        pinned below, on a pattern the engine genuinely cannot solve.
-        """
+        """A pathological regex costs about `regex_timeout`, not its full run."""
         evaluator = FormulaEvaluator({}, 5, 0.05)
         expr = '"' + "a" * 22 + '".replace(/(a+)+b/, "c")'
 
@@ -418,12 +394,7 @@ class TestFormulaEvaluation:
 
     @staticmethod
     def _spy_regex_sub(monkeypatch: pytest.MonkeyPatch) -> list[float | None]:
-        """Replace the evaluator's `regex.sub` with a spy that times out at once.
-
-        Records the `timeout=` it was handed and raises the TimeoutError the real
-        engine raises on a missed deadline. No clock, no real regex: the result is
-        independent of machine load.
-        """
+        """Replace `regex.sub` with a spy that times out at once and records the timeout."""
         import regex
 
         seen: list[float | None] = []
@@ -438,14 +409,7 @@ class TestFormulaEvaluation:
     def test_the_timeout_fires_on_a_pattern_the_engine_cannot_optimize(
         self, monkeypatch: pytest.MonkeyPatch
     ):
-        """The MECHANISM, not just the outcome: the deadline reaches the engine.
-
-        `regex` signals a missed deadline with TimeoutError; the evaluator must
-        hand it the configured timeout and surface FormulaTimeoutError. Asserted
-        by spy rather than wall-clock, so CI load cannot flake it. (The real-engine
-        bound is `test_regex_timeout_bounds_the_work`; the old stdlib `re` ignored
-        its deadline entirely because `re.sub` holds the GIL.)
-        """
+        """The configured deadline reaches the regex engine and surfaces FormulaTimeoutError."""
         seen = self._spy_regex_sub(monkeypatch)
         evaluator = FormulaEvaluator({}, 5, 0.05)
 
@@ -458,13 +422,7 @@ class TestFormulaEvaluation:
     def test_the_configured_timeout_is_the_ceiling(
         self, monkeypatch: pytest.MonkeyPatch, timeout: float
     ):
-        """The configured value is the one handed to the regex engine.
-
-        The sharpest thing the old code got wrong: the configured value changed
-        nothing. Each setting must arrive at `regex.sub` verbatim, so a constant,
-        a hard-coded default, or an ignored argument fails. Asserted by spy, not
-        by timing two real runs against each other.
-        """
+        """Each configured timeout value is passed to `regex.sub` unchanged."""
         seen = self._spy_regex_sub(monkeypatch)
         evaluator = FormulaEvaluator({}, 5, timeout)
 
@@ -580,9 +538,7 @@ class TestViewSelection:
         assert result.view_name is None
 
 
-# ===================================================================
-# Phase 4: Parse tool tests (T021)
-# ===================================================================
+# Phase 4: parse tool tests.
 
 
 class TestSerializeBase:
@@ -641,9 +597,7 @@ class TestSerializeBase:
         assert "message" in pf.errors[0]
 
 
-# ===================================================================
-# Phase 5: Writer tests (T026)
-# ===================================================================
+# Phase 5: writer tests.
 
 
 class TestWriter:
@@ -741,9 +695,7 @@ class TestWriter:
             assert original_after[-1] == new_after[-1]
 
 
-# ===================================================================
-# Phase 6: Validator tests (T031)
-# ===================================================================
+# Phase 6: validator tests.
 
 
 class TestValidator:
@@ -814,9 +766,7 @@ class TestValidator:
         assert len(result.errors) >= 2
 
 
-# ===================================================================
-# Phase 7: Performance smoke test (T041 / SC-006)
-# ===================================================================
+# Phase 7: performance smoke test.
 
 
 class TestPerformance:
@@ -847,9 +797,7 @@ class TestPerformance:
         assert elapsed_per_call < 0.2, f"execute_base took {elapsed_per_call * 1000:.1f}ms"
 
 
-# ===================================================================
-# Phase 8: Summaries tests (003)
-# ===================================================================
+# Phase 8: summaries tests.
 
 
 class TestSummaries:
@@ -879,8 +827,7 @@ class TestSummaries:
         base = pf.bases[0]
         result = execute_base(base, idx)
 
-        # Alpha: 10, Beta: 20, Gamma: 30
-        # sum = 60, avg = 20, min = 10, max = 30, range = 20
+        # Alpha 10, Beta 20, Gamma 30: sum 60, avg 20, min 10, max 30, range 20.
         assert result.summaries["Total Amount"] == 60
         assert result.summaries["Average Amount"] == 20
         assert result.summaries["Min Amount"] == 10
@@ -888,21 +835,7 @@ class TestSummaries:
         assert result.summaries["Range Amount"] == 20
 
     def test_non_numeric_values_are_skipped_not_fatal(self):
-        """A numeric summary over un-coercible values skips them and survives.
-
-        THE MUTATION GATE FOUND THIS GAP. The accumulator wraps `float(val)` in
-        `except _NUMERIC_COERCION_ERRORS` (ValueError, TypeError), and
-        cosmic-ray replaced `ValueError` with a dummy exception on a
-        diff-scoped run — no test noticed, so that arm was never exercised.
-        Both arms are distinct in practice:
-
-            float("not a number")  -> ValueError   (a non-numeric STRING)
-            float([1, 2])          -> TypeError    (a non-coercible TYPE)
-
-        Frontmatter is user-written YAML, so both reach this code from a real
-        vault. Without the catch, one malformed note aborts the whole base
-        execution rather than being skipped.
-        """
+        """A numeric summary skips un-coercible values (ValueError and TypeError)."""
         v_path = ROOT / "tests" / "fixtures" / "summaries-mixed-vault"
         idx = VaultIndex(v_path, ttl_seconds=9999)
         idx.reindex()
@@ -940,16 +873,13 @@ class TestSummaries:
         assert result.summaries["NullAvg"] is None
 
 
-# ===================================================================
-# Phase 9: Grouping tests (005)
-# ===================================================================
+# Phase 9: grouping tests.
 
 
 class TestGrouping:
     def test_groupby_raw_property(self):
         idx = _vault_idx()
-        # Alpha: active, Beta: complete, Gamma: draft
-        # ASC: active, complete, draft
+        # Alpha active, Beta complete, Gamma draft; ASC: active, complete, draft.
         pf = parse_file(FIXTURES / "groupby-raw.md")
         base = pf.bases[0]
         result = execute_base(base, idx, view_name="StatusGroup")
