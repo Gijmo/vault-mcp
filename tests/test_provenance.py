@@ -114,8 +114,7 @@ class TestSchemaLink:
         from vault_mcp.schema import load_schema
 
         schema = load_schema(ROOT / "tests" / "fixtures" / "schema" / "valid.schema.yml")
-        # forge-testkit: assert-exempt: validate_schema_levels returns None.
-        validate_schema_levels(schema.provenance_levels)
+        assert validate_schema_levels(schema.provenance_levels) is None
 
     def test_mismatched_levels_rejected(self):
         with pytest.raises(ProvenanceError):
