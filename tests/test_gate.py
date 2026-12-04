@@ -920,7 +920,7 @@ class TestProtection:
     def test_unprotected_directory_passes(self):
         """An unprotected directory must not raise — assert that explicitly."""
         gate, _ = _gate()
-        # forge-testkit: assert-exempt: check_protection returns None; not raising is the result.
+        # forge-testkit: assert-exempt: check_protection returns None.
         gate.check_protection("Knowledge/Notes", Actor.AGENT, WriteMode.CREATE)
 
     def test_exempt_carveout_beats_broader_rule(self):
