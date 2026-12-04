@@ -2,16 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Write confirmation for ``patch_note``.
-
-The Obsidian Local REST API answers a PATCH from the document its engine
-computed, and vault-mcp's own disk reads (``read_note``, the index) can trail
-that write when the vault is mirrored between the Windows and WSL sides. A
-caller that read back through the lagging path saw the edit as lost and retried,
-which duplicated the content. ``confirm_patch`` closes that: after the PATCH it
-reads the note back over REST and compares it with the document the PATCH
-returned, so ``ok`` means the write is visible, not merely accepted.
-"""
+"""Write confirmation for ``patch_note``."""
 
 from __future__ import annotations
 
@@ -20,7 +11,6 @@ from typing import Any
 
 from vault_mcp.rest_client import vault_url
 
-# Bounded wait: ~0.5 + 1 + 1.5 + 2 + 2.5 s of sleeping across 6 reads.
 CONFIRM_ATTEMPTS = 6
 CONFIRM_STEP_S = 0.5
 
@@ -28,11 +18,7 @@ SCOPES = ("content", "marker", "markerAndContent", "parent")
 
 
 def confirm_patch(client: Any, path: str, expected: object) -> dict[str, Any]:
-    """Read ``path`` back over REST until it equals ``expected``.
-
-    ``expected`` is the patched document the PATCH response carried. Returns
-    ``{"confirmed": True}`` or ``{"confirmed": False, "reason": ..., "attempts": n}``.
-    """
+    """Read ``path`` back over REST until it equals ``expected``."""
     if not isinstance(expected, str):
         return {"confirmed": False, "reason": "patch response carried no document", "attempts": 0}
     reason = "note on REST differs from the patched document"

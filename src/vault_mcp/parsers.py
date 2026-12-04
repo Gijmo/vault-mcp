@@ -2,11 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Vault parsing helpers — canonical home.
-
-Ported from vault-propagation/audit.py. After Phase 5, vault-propagation
-imports from here instead of carrying its own copy.
-"""
+"""Vault parsing helpers — canonical home."""
 
 from __future__ import annotations
 
@@ -36,11 +32,7 @@ WIKILINK_RE = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|[^\]]+)?\]\]")
 
 
 def parse_frontmatter(text: str) -> dict[str, Any]:
-    """Extract YAML frontmatter into a plain dict.
-
-    Hand-rolled parser matching vault-propagation/audit.py behavior:
-    supports quoted keys, inline lists, and block lists.
-    """
+    """Extract YAML frontmatter into a plain dict."""
     if not text.startswith("---"):
         return {}
     end = text.find("\n---", 3)
@@ -73,14 +65,7 @@ def _flat_scalar(value: object) -> str:
 
 
 def _load_yaml_flat(yaml_text: str) -> dict[str, Any] | None:
-    """Parse frontmatter with a real YAML parser, flattened to str / list[str].
-
-    The line parser below skips indented lines and only accepts indented list
-    items, so it truncated any folded multi-line scalar (``yaml.safe_dump`` folds
-    at 80 columns) and read a column-0 ``- item`` list as ``""``. Returns None
-    when the YAML is not valid, so hand-written Obsidian frontmatter that is not
-    strict YAML still goes through the tolerant line parser.
-    """
+    """Parse frontmatter with a real YAML parser, flattened to str / list[str]."""
     loader = _StrTimestampLoader(yaml_text)
     try:
         loaded = loader.get_single_data()
@@ -111,7 +96,6 @@ def _parse_frontmatter_lines(yaml_text: str) -> dict[str, Any]:
             i += 1
             continue
         if line.startswith((" ", "\t")) or stripped == "-" or stripped.startswith("- "):
-            # Indented lines and stray block-sequence items are never top-level keys.
             i += 1
             continue
         m = re.match(r'^("[^"]+"|[^:]+):\s*(.*)$', line)
@@ -198,13 +182,7 @@ def build_content_index(
     dict[str, list[Path]],
     dict[Path, float],
 ]:
-    """Single vault walk with topdown directory pruning.
-
-    Returns:
-        content: list of (Path, frontmatter_dict, rel_str) for files with frontmatter
-        by_name: dict[stem -> list[Path]] for ALL non-hidden .md files
-
-    """
+    """Single vault walk with topdown directory pruning."""
     _skip_dirs = skip_dirs if skip_dirs is not None else SKIP_DIRS
     _skip_content = skip_content if skip_content is not None else SKIP_CONTENT_CHECKS
     _skip_system = skip_system if skip_system is not None else SKIP_SYSTEM_SUBDIRS

@@ -2,12 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Filesystem watcher for incremental index invalidation.
-
-Uses watchdog to monitor the vault for .md file changes. On each event,
-invalidates only the affected file's entries in the index rather than
-triggering a full rebuild.
-"""
+"""Filesystem watcher for incremental index invalidation."""
 
 from __future__ import annotations
 
@@ -79,10 +74,7 @@ class _VaultEventHandler(FileSystemEventHandler):
 
 
 def start_watcher(index: VaultIndex) -> BaseObserver:
-    """Start a background filesystem watcher on the vault directory.
-
-    Returns the Observer instance (call .stop() to shut down).
-    """
+    """Start a background filesystem watcher on the vault directory."""
     handler = _VaultEventHandler(index)
     observer = Observer()
     observer.schedule(handler, str(index.vault), recursive=True)

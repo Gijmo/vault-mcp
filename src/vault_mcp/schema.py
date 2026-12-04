@@ -2,17 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Schema Engine — the deterministic governance foundation for vault-mcp v2.
-
-Loads a machine-readable governance schema from an external config file
-(resolved via the ``VAULT_MCP_SCHEMA`` environment variable), validates it,
-and answers the questions the Convention Gate asks on every write: is this
-tag in the closed glossary, and what directory does this note route to.
-
-The schema is deliberately external (Constitution I): no vault-specific
-content lives in this module. Any Obsidian-compatible vault supplies its own
-``vault-mcp.schema.yml``.
-"""
+"""Schema Engine — the deterministic governance foundation for vault-mcp v2."""
 
 from __future__ import annotations
 
@@ -24,9 +14,6 @@ from typing import TYPE_CHECKING, Any
 
 import yaml
 
-# The exceptions and dataclasses live in schema_types (vault-mcp#5294). They are
-# re-exported here — and named in __all__ below — so every existing
-# `from vault_mcp.schema import Route` keeps resolving and no call site moved.
 from vault_mcp.schema_types import (
     FORMAT_VALIDATORS,
     PillarDefault,
@@ -58,7 +45,6 @@ if TYPE_CHECKING:
 
 SCHEMA_ENV_VAR = "VAULT_MCP_SCHEMA"
 
-# Allowed write-protection rule kinds (Convention Gate enforces the semantics).
 PROTECTION_RULES: frozenset[str] = frozenset(
     {
         "body-immutable",
@@ -69,10 +55,6 @@ PROTECTION_RULES: frozenset[str] = frozenset(
     }
 )
 
-# Per-@type write-mode: who may create a note of this type through the Gate.
-#   agent            — caller-creatable via the Gate (normal authoring)
-#   materialize-only — Gate rejects agent-create; the materialize verb renders it
-#   pure-DB          — never a vault file; the Gate rejects any vault-write
 WRITE_MODES: frozenset[str] = frozenset({"agent", "materialize-only", "pure-DB"})
 
 
@@ -115,7 +97,6 @@ class VaultSchema:
     updated_field: str | None = None
     source_path: Path | None = field(default=None, compare=False)
 
-    # --- Per-@type config lookup (Feature: Type Registry) ------------------
     def type_config(self, type_name: str) -> TypeConfig | None:
         """Return the TypeConfig for ``type_name``, or None if the type is unknown."""
         for tc in self.types:
@@ -123,7 +104,6 @@ class VaultSchema:
                 return tc
         return None
 
-    # --- Pillar visual defaults (Feature: Pillar Defaults) -----------------
     def pillar_default(self, pillar: str | None) -> PillarDefault | None:
         """Return the visual defaults for ``pillar``, or None if none configured."""
         if pillar is None:
@@ -133,7 +113,6 @@ class VaultSchema:
                 return pd
         return None
 
-    # --- status vocabulary (Feature: Value Vocabularies) -------------------
     def normalize_status(self, value: object) -> str:
         """Repair a status value: unwrap singleton lists, blank to default, apply renames."""
         if isinstance(value, list):
@@ -149,17 +128,11 @@ class VaultSchema:
     def is_valid_status(self, value: str) -> bool:
         """Report whether ``value`` is in the configured status vocabulary."""
         if not self.status_values:
-            return True  # no vocabulary configured -> nothing to enforce
+            return True
         return value in self.status_values
 
-    # --- author_type vocabulary (Feature: Value Vocabularies) --------------
     def normalize_author_type(self, value: object) -> str:
-        """Repair an author_type value: unwrap singleton lists, apply rename repairs.
-
-        Mirrors ``normalize_status`` but injects no default — a blank value is
-        returned blank so the caller can re-derive it from author_level. Does
-        not check validity (an unmapped value is returned unchanged).
-        """
+        """Repair an author_type value: unwrap singleton lists, apply rename repairs."""
         if isinstance(value, list):
             value = value[0] if len(value) == 1 else ""
         text = "" if value is None else str(value).strip()
@@ -173,22 +146,16 @@ class VaultSchema:
     def is_valid_author_type(self, value: str) -> bool:
         """Report whether ``value`` is in the configured author_type vocabulary."""
         if not self.author_type_values:
-            return True  # no vocabulary configured -> nothing to enforce
+            return True
         return value in self.author_type_values
 
-    # --- value formats (Feature: Value Vocabularies) -----------------------
     def is_valid_format(self, format_name: str, value: object) -> bool:
-        """Validate ``value`` against a named format (e.g. ``geo``).
-
-        Unknown format names pass (forward-compatible): a schema may name a
-        format this build doesn't validate yet rather than hard-failing.
-        """
+        """Validate ``value`` against a named format (e.g. ``geo``)."""
         validator = FORMAT_VALIDATORS.get(format_name)
         if validator is None:
             return True
         return bool(validator(value))
 
-    # --- Tag glossary lookup (Feature: Tag glossary lookup) ----------------
     def is_valid_tag(self, tag: str) -> bool:
         """Report whether a tag is in the closed glossary."""
         return tag in self.tags
@@ -197,29 +164,18 @@ class VaultSchema:
         """Return the closest known tags to an unknown one, best first."""
         return difflib.get_close_matches(tag, self.tags, n=n, cutoff=0.6)
 
-    # --- Pillar routing (Feature: Pillar routing table) --------------------
     def resolve_directory(
         self,
         note_type: str | None = None,
         pillar: str | None = None,
         attrs: Mapping[str, Any] | None = None,
     ) -> str:
-        """Resolve the single canonical target directory for a note.
-
-        When several routes match, the *most specific* wins (a discriminator
-        match beats a bare type/pillar route). Raises ``RouteError`` when no
-        route matches or two equally specific routes both match.
-        """
+        """Resolve the single canonical target directory for a note."""
         hits = [r for r in self.routes if r.matches(note_type, pillar, attrs)]
         if not hits:
             raise RouteError(f"no route matches note_type={note_type!r} pillar={pillar!r}")
         best = max(r.specificity() for r in hits)
         top = [r for r in hits if r.specificity() == best]
-        # A pillar the caller names must take part in routing. When only a
-        # pillar-less (type-only) route matched and no route anywhere names this
-        # pillar, the write would be filed by type alone while the note is
-        # stamped with a pillar the schema cannot route: a silent misfile
-        # (capture #7412: pillar=Inbox filed under Outputs/Self).
         if pillar is not None and not any(r.pillar == pillar for r in self.routes):
             where = ", ".join(sorted({r.directory for r in top}))
             raise RouteError(
@@ -232,7 +188,6 @@ class VaultSchema:
         dirs = ", ".join(sorted(unique_dirs))
         raise RouteError(f"ambiguous routing for note_type={note_type!r} pillar={pillar!r}: {dirs}")
 
-    # --- Introspection (Feature: Schema Introspection) ---------------------
     def _managed_fields(self) -> set[str]:
         """Frontmatter keys the Gate stamps — never the caller's to set."""
         managed = {
@@ -285,11 +240,7 @@ class VaultSchema:
         return sorted(keys)
 
     def describe_type(self, note_type: str) -> dict[str, Any] | None:
-        """Return the per-type spec sheet, or None when ``note_type`` is unknown.
-
-        Covers caller-settable fields, value constraints, formats, freeform
-        fields, and routing with discriminators plus body guidance.
-        """
+        """Return the per-type spec sheet, or None when ``note_type`` is unknown."""
         tc = self.type_config(note_type)
         if tc is None:
             return None
@@ -311,8 +262,6 @@ class VaultSchema:
                 ),
             }
             for r in self.routes
-            # routes key on the raw note_type ('note'); type configs are
-            # Title-Cased ('Note') — match case-insensitively across the split.
             if r.note_type is not None and r.note_type.lower() == note_type.lower()
         ]
         return {
@@ -332,11 +281,7 @@ class VaultSchema:
 
 
 def _resolve_path(path: str | Path | None) -> Path:
-    """Resolve the schema path from an explicit arg or the env var.
-
-    The env var is read at call time (never bound as a default argument), so
-    tests and runtime overrides via the environment take effect.
-    """
+    """Resolve the schema path from an explicit arg or the env var."""
     if path is not None:
         return Path(path)
     env = os.environ.get(SCHEMA_ENV_VAR)
@@ -459,7 +404,6 @@ def _build(raw: dict[str, Any], source: Path) -> VaultSchema:
 
 def _validate(raw: dict[str, Any], schema: VaultSchema) -> None:
     """Check internal consistency; raise SchemaValidationError on the first fault."""
-    # Duplicate tags — frozenset hides them, so inspect the raw list.
     seen: set[str] = set()
     for tag in raw.get("tags", []) or []:
         if tag in seen:
@@ -490,12 +434,7 @@ def _validate(raw: dict[str, Any], schema: VaultSchema) -> None:
 
 
 def load_schema(path: str | Path | None = None) -> VaultSchema:
-    """Load, validate, and return the governance schema.
-
-    ``path`` takes precedence over the ``VAULT_MCP_SCHEMA`` environment
-    variable. Raises ``SchemaConfigError`` if the path can't be resolved or
-    read, and ``SchemaValidationError`` if the document is inconsistent.
-    """
+    """Load, validate, and return the governance schema."""
     resolved = _resolve_path(path)
     try:
         text = resolved.read_text(encoding="utf-8")

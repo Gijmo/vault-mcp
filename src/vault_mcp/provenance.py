@@ -2,18 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Provenance System — the single-axis provenance spectrum for vault-mcp v2.
-
-Replaces the coarse ``author_type`` field with a closed, ordered spectrum that
-runs from wholly-human to deterministically-computed::
-
-    human <- human-edited <- human-revised <- [collaboration] -> ai-assisted
-        -> ai-compiled -> ai-metadata -> ai-computed
-
-The Convention Gate stamps a value from this spectrum on every write, derived
-from the write's context rather than trusted from the caller. Once direct
-edits are blocked, this stamp becomes ground truth.
-"""
+"""Provenance System — the single-axis provenance spectrum for vault-mcp v2."""
 
 from __future__ import annotations
 
@@ -36,7 +25,6 @@ class Provenance(StrEnum):
     AI_COMPUTED = "ai-computed"
 
 
-# Ordered low (most human) to high (most machine).
 SPECTRUM: tuple[Provenance, ...] = (
     Provenance.HUMAN,
     Provenance.HUMAN_EDITED,
@@ -61,12 +49,7 @@ _AI_LEVELS: frozenset[Provenance] = frozenset(
 
 
 class AuthorType(StrEnum):
-    """The provenance *category* (V2D 3-property model): who authored a note.
-
-    Coarser than the ``author_level`` gradient — ``human`` (Rob), ``ai`` (any
-    AI-touched content), ``external`` (3rd-party origin, caller-declared, e.g.
-    SoftwareApplication or imported Web Content).
-    """
+    """The provenance *category* (V2D 3-property model): who authored a note."""
 
     HUMAN = "human"
     AI = "ai"
@@ -74,12 +57,7 @@ class AuthorType(StrEnum):
 
 
 def author_type_for(level: Provenance, declared: AuthorType | None = None) -> AuthorType:
-    """Derive the author_type category from an author_level.
-
-    A caller-declared ``external`` always wins (3rd-party origin can't be
-    inferred from the level). Otherwise pristine ``human`` maps to ``human``;
-    every AI-touched level maps to ``ai``.
-    """
+    """Derive the author_type category from an author_level."""
     if declared is AuthorType.EXTERNAL:
         return AuthorType.EXTERNAL
     if level is Provenance.HUMAN:
@@ -107,9 +85,9 @@ class Actor(Enum):
 class WriteMode(Enum):
     """The kind of write being performed."""
 
-    CREATE = "create"  # authoring note content
-    METADATA = "metadata"  # touching frontmatter / tags only
-    COMPUTE = "compute"  # deterministic compute, no session context
+    CREATE = "create"
+    METADATA = "metadata"
+    COMPUTE = "compute"
 
 
 def parse(value: str) -> Provenance:
@@ -135,40 +113,25 @@ def stamp(actor: Actor, mode: WriteMode) -> Provenance:
 
 
 def transition(current: Provenance, editor: Actor) -> Provenance:
-    """Advance provenance when an existing note is modified.
-
-    A human editing AI-produced content marks it ``human-edited``; an agent
-    touching human content makes it ``ai-assisted``. The transition never
-    silently downgrades AI-touched content back toward ``human``.
-    """
+    """Advance provenance when an existing note is modified."""
     if editor is Actor.HUMAN:
         if current in _AI_LEVELS:
             return Provenance.HUMAN_EDITED
         return current
-    # editor is an agent
     if current in _HUMAN_LEVELS:
         return Provenance.AI_ASSISTED
     return current
 
 
 def transition_author_type(current: AuthorType, editor: Actor) -> AuthorType:
-    """Advance author_type when an existing note is modified (monotonic).
-
-    Mirrors the level no-downgrade rule: a human authoring atop human content
-    stays ``human``; an agent touching human content makes it ``ai``; ``ai``
-    and ``external`` never silently revert to ``human``.
-    """
+    """Advance author_type when an existing note is modified (monotonic)."""
     if current is AuthorType.HUMAN and editor is Actor.AGENT:
         return AuthorType.AI
     return current
 
 
 def validate_schema_levels(levels: tuple[str, ...]) -> None:
-    """Verify a schema's declared provenance levels match the canonical spectrum.
-
-    Ties the Provenance System to the Schema Engine: the schema config may
-    declare the levels, but this module owns the closed truth.
-    """
+    """Verify a schema's declared provenance levels match the canonical spectrum."""
     declared = tuple(levels)
     canonical = tuple(p.value for p in SPECTRUM)
     if declared != canonical:

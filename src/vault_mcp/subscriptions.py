@@ -2,13 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Live-update subscriptions — the handle registry and its change notifier.
-
-Split out of server.py under vault-mcp#5294. NOT a registration module: these
-are classes, not verbs. `subscribe_base` / `unsubscribe_base` live in
-verbs_bases and reach the manager through server.py's `_get_sub_manager()`,
-which stays there because it is a lazy singleton tests monkeypatch.
-"""
+"""Live-update subscriptions — the handle registry and its change notifier."""
 
 from __future__ import annotations
 
@@ -21,10 +15,6 @@ import uuid
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any, cast
 
-# Module-qualified, not name-imported: this reads `server._active_sessions` and
-# calls `server._get_index()`, both of which tests rebind on the server module.
-# server.py imports THIS module lazily (inside _get_sub_manager), so importing
-# it here at module scope is not a cycle.
 from vault_mcp import server
 from vault_mcp.bases import execute_base as _execute_base_impl
 from vault_mcp.bases import parse_file as _parse_file_impl
@@ -71,7 +61,6 @@ class SubscriptionManager:
         try:
             self._loop = asyncio.get_running_loop()
         except RuntimeError:
-            # Not in an event loop yet
             return
 
         self._queue = asyncio.Queue()
@@ -117,15 +106,7 @@ class SubscriptionManager:
         return False
 
     def _hash_result(self, result: QueryResult) -> str:
-        """Create a stable hash of a QueryResult.
-
-        Typed concretely rather than `Any`. Both call sites pass the return of
-        `_execute_base_impl`, which is a QueryResult — so the previous
-        `asdict(x) if hasattr(x, "__dataclass_fields__") else x` branch was
-        dead defensive weight, and the `Any` that permitted it was hiding the
-        fact. `.get()` on the else-branch would have raised on any non-mapping
-        that ever reached it.
-        """
+        """Create a stable hash of a QueryResult."""
         data = asdict(result)
 
         hash_data = {
