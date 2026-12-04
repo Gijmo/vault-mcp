@@ -2,12 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Unit tests for the Schema Introspection epic — list_* + query (describe_type).
-
-The schema-as-a-service read surface: a session can enumerate types, tags, and
-property keys, and ask a single type for its authoring contract, without reading
-governance prose.
-"""
+"""Unit tests for schema introspection: list_* and query (describe_type)."""
 
 from __future__ import annotations
 
@@ -45,7 +40,7 @@ class TestListTags:
         tags = _schema().list_tags()
         assert tags["status"] == ["status/active", "status/done"]
         assert tags["topic"] == ["topic/ai"]
-        assert set(tags["_root"]) == {"starred", "todo"}  # prefix-less tags
+        assert set(tags["_root"]) == {"starred", "todo"}
 
 
 class TestListKeys:
@@ -56,15 +51,15 @@ class TestListKeys:
             "created",
             "author_type",
             "author_level",
-        } <= keys  # required_frontmatter
+        } <= keys
         assert {
             "serial",
             "vendor",
             "condition",
-        } <= keys  # Gadget fields + constraint key
-        assert "coords" in keys  # Spot format key
-        assert "status" in keys  # vocabulary exists
-        assert keys == set(keys)  # returned sorted
+        } <= keys
+        assert "coords" in keys
+        assert "status" in keys
+        assert keys == set(keys)
 
 
 class TestDescribeType:
@@ -74,7 +69,6 @@ class TestDescribeType:
     def test_caller_settable_excludes_managed_fields(self):
         spec = _schema().describe_type("Gadget")
         assert spec is not None
-        # required 'title' is the managed label field -> excluded from caller_settable
         assert "title" not in spec["caller_settable"]
         assert "serial" in spec["caller_settable"]
         assert "vendor" in spec["caller_settable"]

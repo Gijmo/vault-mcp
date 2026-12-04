@@ -2,16 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""The substrate's own tests — a fake nobody checks is a fake nobody can trust.
-
-Two jobs here. The first half pins `FakeVault` to the behaviour of the real
-`RestNoteIO` it doubles for; a fake that drifts from its original is worse than
-no fake, because it makes a green suite mean less than nothing.
-
-The second half is the regression that the five permissive fakes could not
-express: `ConventionGate._atom_filename` against a NoteIO that fails the way
-production fails (vault-mcp#5258).
-"""
+"""The substrate's own tests — a fake nobody checks is a fake nobody can trust."""
 
 from __future__ import annotations
 
@@ -32,13 +23,7 @@ class TestPinnedFailureModes:
             vault.read_note("Journal/absent.md")
 
     def test_missing_read_is_not_a_key_error(self):
-        """The precise divergence that hid #5258 for two and a half months.
-
-        Every replaced FakeVault backed `read_note` with a dict lookup, so a
-        missing note surfaced as KeyError. Production raises ObsidianIOError,
-        which does NOT subclass KeyError — so a caller catching KeyError
-        catches the fake and misses the real thing.
-        """
+        """A missing note raises ObsidianIOError, not KeyError."""
         vault = FakeVault()
         with pytest.raises(ObsidianIOError) as caught:
             vault.read_note("Journal/absent.md")
@@ -59,7 +44,7 @@ class TestPinnedFailureModes:
 
 
 class TestRestSemantics:
-    """Behaviours copied from RestNoteIO rather than invented."""
+    """Fake behaviour matches RestNoteIO."""
 
     def test_create_overwrites_because_rest_puts(self):
         vault = FakeVault(store={"a.md": "old"})
@@ -106,16 +91,10 @@ class TestRestSemantics:
 
 
 class TestAtomFilenameRegression:
-    """vault-mcp#5258 — the bug the permissive fakes could not see."""
+    """A Gate write succeeds against a NoteIO that fails like production."""
 
     def test_atom_write_survives_a_production_shaped_not_found(self, gate_factory):
-        """Drive the REAL Gate through a NoteIO that fails like production.
-
-        `_atom_filename` probes candidate slugs and treats "not found" as "this
-        one is free". Against `(KeyError, OSError)` the ObsidianIOError that
-        RestNoteIO actually raises escapes instead, and the write dies. This
-        test fails on gate.py before the one-line fix and passes after it.
-        """
+        """Drive the REAL Gate through a NoteIO that fails like production."""
         gate, vault = gate_factory(schema="atom")
         result = gate.create_note(
             title="a captured idea",
@@ -137,12 +116,7 @@ class TestAtomFilenameRegression:
 
 
 class TestTapeRefusal:
-    """The tape must REFUSE what it was never told — the pinned-fake property.
-
-    A permissive fake answers any call with a canned success, which is how a
-    suite ends up green about behaviour nobody recorded. These tests assert the
-    inversion directly, so the property cannot rot silently.
-    """
+    """The tape refuses any call it was not recorded for."""
 
     def test_unrecorded_path_raises(self):
         from tests.substrate.rest import TapeRESTClient, UntapedCallError
@@ -167,12 +141,7 @@ class TestTapeRefusal:
         assert result["data"]["path"] == "CLAUDE.md"
 
     def test_tape_carries_no_real_vault_content(self):
-        """The tape is synthetic by design — vault-mcp is published to GitHub.
-
-        A verbatim recording would commit real note paths, frontmatter and
-        journal bodies to a public repo. This asserts the marker that says so
-        is present, so a future re-record cannot quietly drop the rule.
-        """
+        """The tape holds synthetic content, not a recorded vault."""
         import json
 
         from tests.substrate.rest import TAPE

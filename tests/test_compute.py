@@ -2,12 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Unit tests for vault_mcp.compute — the Compute Receiver.
-
-Covers Compute Receiver (#74): payload contract validation, deterministic
-template rendering (no LLM), and the compute-only write path that is the sole
-permitted writer into compute-only directories.
-"""
+"""Unit tests for vault_mcp.compute — the Compute Receiver."""
 
 from __future__ import annotations
 

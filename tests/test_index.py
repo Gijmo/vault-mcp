@@ -100,21 +100,11 @@ class TestFindByFilename:
         assert "no-frontmatter" in stems
 
 
-#: recent_edits reads mtimes off the filesystem, so a test that indexes the
-#: tracked fixture is asserting on the CHECKOUT's metadata rather than on the
-#: query. That is not hypothetical: the gate mounts the tree into a container
-#: where mtimes are normalised to the epoch, every file sorts before any
-#: plausible `since`, and `test_returns_results` answered 0 — green on rob02,
-#: red in CI, for a reason nothing in the diff touched. Reproduced by touching
-#: a copy to @0 and re-indexing it.
-#:
-#: So these tests bring their own clock: a tmp copy with mtimes this fixture
-#: sets, which makes the assertion about recent_edits and nothing else.
 @pytest.fixture
 def dated_vault(tmp_path: Path) -> Path:
     vault = tmp_path / "mini-vault"
     shutil.copytree(MINI_VAULT, vault)
-    when = 1_700_000_000.0  # 2023-11-14, comfortably after any `since` below
+    when = 1_700_000_000.0
     for path in sorted(vault.rglob("*")):
         os.utime(path, (when, when))
     return vault
@@ -134,9 +124,7 @@ class TestRecentEdits:
         assert "modified" in results[0]
 
     def test_a_since_after_every_file_returns_nothing(self, dated_vault: Path):
-        """The other half of the filter, and the one the epoch-mtime failure
-        was silently exercising: a `since` no file is newer than is an empty
-        answer, not an error."""
+        """The other half of the recent-edits filter."""
         results = _dated_idx(dated_vault).recent_edits(since="2030-01-01")
         assert results == []
 
@@ -203,15 +191,12 @@ class TestReadNoteEmbeds:
         embeds = result["resolved_embeds"]
         assert len(embeds) == 2
 
-        # ![[ActiveProjects.base#CardView]]
         card_view = next(e for e in embeds if "#CardView" in e["token"])
         assert card_view["path"] == "ActiveProjects.base"
         assert "results" in card_view
         assert card_view["results"]["view_name"] == "CardView"
-        # In our fixture, only Alpha has note_type: plan and status: active
         assert card_view["results"]["total"] >= 1
 
-        # ![[ActiveProjects.base]]
         default_view = next(e for e in embeds if "#" not in e["token"])
         assert default_view["path"] == "ActiveProjects.base"
         assert "results" in default_view
@@ -227,7 +212,7 @@ class TestReadNoteEmbeds:
         inv = embeds[0]
         assert inv["path"] == "Database.md"
         assert inv["results"]["view_name"] == "Inventory"
-        assert inv["results"]["total"] >= 3  # Alpha, Beta, Gamma
+        assert inv["results"]["total"] >= 3
 
     def test_read_note_missing_embed_targets(self):
         idx = _idx_bases()
@@ -241,11 +226,6 @@ class TestReadNoteEmbeds:
 
         missing_view = next(e for e in embeds if "#MissingView" in e["token"])
         assert missing_view["error"]["type"] == "view_not_found"
-
-
-# ------------------------------------------------------------------
-# Phase 2 — Graph tools
-# ------------------------------------------------------------------
 
 
 class TestBacklinksTo:
@@ -288,14 +268,12 @@ class TestFindOrphans:
         idx = _idx()
         results = idx.find_orphans()
         paths = [r["path"] for r in results]
-        # 2026-05-02 has no up: and nothing links to it
         assert any("2026-05-02" in p for p in paths)
 
     def test_non_orphan_excluded(self):
         idx = _idx()
         results = idx.find_orphans()
         stems = [r["stem"] for r in results]
-        # AGENTS has backlinks from Stoicism and 2026-05-01
         assert "AGENTS" not in stems
 
     def test_scope_filter(self):
@@ -328,11 +306,6 @@ class TestParseAuditIgnores:
         prefixes = VaultIndex.parse_audit_ignores(ignores_path)
         assert "Entities/People/" in prefixes
         assert "Archives/" in prefixes
-
-
-# ------------------------------------------------------------------
-# Phase 3 — Governance tools
-# ------------------------------------------------------------------
 
 
 class TestParseTagsGlossary:
@@ -392,11 +365,6 @@ class TestVaultStats:
         assert "DigitalDocument" in type_names
 
 
-# ------------------------------------------------------------------
-# Phase 4 — Incremental invalidation
-# ------------------------------------------------------------------
-
-
 class TestInvalidateFile:
     def test_invalidate_removes_from_content(self):
         idx = _idx()
@@ -405,7 +373,6 @@ class TestInvalidateFile:
         assert before == 1
         idx.invalidate_file(p)
         after = len([1 for pp, _, _ in idx._content if pp.resolve() == p.resolve()])
-        # Re-parsed, so still 1
         assert after == 1
 
     def test_invalidate_deleted_file(self, tmp_path):

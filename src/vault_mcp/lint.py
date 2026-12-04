@@ -2,25 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Convention Linter — the standalone, collect-all validation core.
-
-Extracted from the Convention Gate's inline-and-raise validation so the *same*
-rules drive three callers: the write path (``write_note``), the dry-run
-``lint()`` tool, and the ``audit`` healer. The linter never writes and never
-raises on a validation fault — it returns a :class:`LintResult` carrying every
-:class:`Finding` it sees, so a caller learns *all* the problems in one pass
-instead of one-rejection-at-a-time.
-
-Two design contracts make the extraction back-compatible:
-
-* **Codes map 1:1 onto the legacy ``GateError`` subclasses.** A write path can
-  reconstruct the historical exception + message from the first error finding,
-  so the existing Gate tests keep passing unchanged.
-* **Delta-aware severity.** On an *update*, a fault in a frontmatter field the
-  write did not touch is downgraded ``ERROR -> WARNING`` (it is pre-existing
-  drift, not something this write introduced). This is what un-sticks an edit
-  to a note that already carries an invalid value — the motivating bug.
-"""
+"""Convention Linter — the standalone, collect-all validation core."""
 
 from __future__ import annotations
 
@@ -58,12 +40,7 @@ class Code(StrEnum):
 
 @dataclass(frozen=True)
 class Finding:
-    """One validation result. ``field``/``value`` locate the fault for tooling.
-
-    A finding with ``field is None`` is *structural* (write-mode, protection,
-    filename) and is never delta-downgraded — it bars the write regardless of
-    which fields an update touched.
-    """
+    """One validation result. ``field``/``value`` locate the fault for tooling."""
 
     code: Code
     message: str
@@ -123,12 +100,7 @@ class LintResult:
 
 @dataclass
 class LintCandidate:
-    """Everything the linter needs to evaluate one prospective note.
-
-    The Gate builds this *after* stamping frontmatter, resolving the directory,
-    normalizing status, and escaping the body — the linter validates a finished
-    candidate, it does not construct one.
-    """
+    """Everything the linter needs to evaluate one prospective note."""
 
     frontmatter: dict[str, Any]
     body: str
@@ -139,9 +111,6 @@ class LintCandidate:
     actor: Actor
     mode: WriteMode
     touches_body: bool = True
-    # On update, the frontmatter keys this write changes (plus 'tags'/'body'
-    # sentinels). None => create: everything is "touched", so every fault is an
-    # ERROR. A fault on a field NOT in this set is pre-existing drift -> WARNING.
     touched_fields: set[str] | None = None
 
     @property
@@ -150,12 +119,8 @@ class LintCandidate:
         return self.touched_fields is not None
 
 
-# A predicate the Gate supplies so the linter can check link resolution without
-# owning IO — returns True if a note path exists/reads.
 NoteExists = Callable[[str], bool]
 
-# Body-scan regexes: strip code spans/fences before scanning for bare
-# angle-bracket placeholders (which break Obsidian rendering — FR-33).
 _FENCE_RE = re.compile(r"```.*?```", re.DOTALL)
 _INLINE_CODE_RE = re.compile(r"`[^`]*`")
 _ANGLE_PLACEHOLDER_RE = re.compile(r"<[A-Za-z][A-Za-z0-9]*>")
@@ -174,12 +139,9 @@ class Linter:
         self._schema = schema
         self._note_exists = note_exists or (lambda _t: True)
 
-    # --- Public entry point ------------------------------------------------
     def lint(self, candidate: LintCandidate) -> LintResult:
         """Run every check, collecting all findings, then delta-adjust severity."""
         findings: list[Finding] = []
-        # Order mirrors the legacy Gate so first_error() reconstructs the same
-        # exception type that the inline-raise pipeline used to throw.
         self._check_write_mode(candidate, findings)
         self._check_tags(candidate, findings)
         self._check_protection(candidate, findings)
@@ -193,24 +155,21 @@ class Linter:
         self._check_filename(candidate, findings)
         return LintResult(findings=[self._adjust(candidate, f) for f in findings])
 
-    # --- Delta-aware severity ---------------------------------------------
     def _adjust(self, candidate: LintCandidate, finding: Finding) -> Finding:
-        """Downgrade a field-scoped error to a warning when an update did not touch that field (pre-existing drift must not block an unrelated edit)."""
+        """Downgrade a field error to a warning if an update did not touch that field."""
         if not candidate.is_update:
             return finding
         if finding.severity is not Severity.ERROR:
             return finding
-        if finding.field is None:  # structural — never downgraded
+        if finding.field is None:
             return finding
         touched = candidate.touched_fields or set()
         if finding.field in touched:
             return finding
-        # field carried by this candidate but not changed by the write
         from dataclasses import replace
 
         return replace(finding, severity=Severity.WARNING)
 
-    # --- Individual checks (each appends findings; none raise) -------------
     def _check_write_mode(self, c: LintCandidate, out: list[Finding]) -> None:
         tc = self._schema.type_config(c.note_type) if c.note_type is not None else None
         if tc is None:

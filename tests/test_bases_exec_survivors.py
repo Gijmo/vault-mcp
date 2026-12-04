@@ -2,73 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Behavioural coverage for bases_exec — the property and function dispatch arms.
-
-Third of four, one per module, closing the survivors the #5294 split surfaced.
-bases_exec measured 82.9% honest with 37 real survivors, and 30 of them are one
-shape: `==` mutated to `<`, `<=`, `>`, `>=` or `!=` in a dispatch chain over
-literal names.
-
-WHY THAT SHAPE SURVIVES A GREEN SUITE. A chain like
-
-    if   prop == "file.name":   ...
-    elif prop == "file.folder": ...
-    elif prop == "file.path":   ...
-    elif prop == "file.ext":    ...
-    else:                       frontmatter.get(prop[5:])
-
-is only pinned if a test drives EVERY arm and reads a value that differs per
-arm. The old suite grouped by one property and asserted "some groups came back".
-Mutating `==` to `>` then routes `file.path` into the folder arm — a different
-value, still non-empty, and nothing looks.
-
-SO THE FIXTURE IS THE TEST. This module builds a three-note vault whose name,
-folder, path and frontmatter orders are all DIFFERENT from one another:
-
-    Zeta.md          folder "."       zzz "b"   num 10
-    Sub/Beta.md      folder "Sub"     zzz "c"   num  2
-    Other/Gamma.md   folder "Other"   zzz "a"   num  6
-
-    group by name   -> Beta, Gamma, Zeta        sort by name   -> Beta, Gamma, Zeta
-    group by folder -> ".", Other, Sub          sort by folder -> Zeta, Gamma, Beta
-    group by path   -> Other/…, Sub/…, Zeta.md  sort by path   -> Gamma, Beta, Zeta
-    group by zzz    -> a, b, c                  sort by zzz    -> Gamma, Zeta, Beta
-
-Every arm yields its own answer, so any mis-routing changes an assertion.
-
-THE zzz VALUES ARE NOT ARBITRARY, and my first attempt got them wrong. With
-zzz = a/b/c the frontmatter sort came out Zeta, Beta, Gamma — which is exactly
-the UNSORTED order. A mutant slicing `_prop[6:]` instead of `[5:]` looks up a
-key that does not exist, so every sort key becomes "", the sort is stable, and
-the original order survives untouched. It passed. Only a frontmatter order that
-differs from the unsorted order can catch it, so zzz is permuted to give the one
-arrangement none of unsorted / name / folder / path already occupies.
-The summary values are chosen the same way: count 3, sum 18, average 6, min 2,
-max 10, range 8 — six distinct numbers, so no aggregate can be mistaken for
-another.
-
-THREE SURVIVORS I FIRST LEFT ALONE AS "PROVABLY UNKILLABLE". All three are now
-resolved in code — the reasoning is kept because it is what each site needed,
-but the conclusion "therefore exempt it" was wrong:
-
-  L171 RESOLVED: the promoted keys now come from a `_PROMOTED_VIEW_KEYS`
-       mapping keyed by view type, so no comparison remains.
-       It had been `selected_view.type == "cards"` -> `<= "cards"`. Seventeen lines above,
-       `if selected_view.type not in ("table", "cards")` returns early, and both
-       sit in the same `view_name is not None` branch. On the domain that
-       actually reaches L171, `"table" <= "cards"` is False and
-       `"cards" <= "cards"` is True — identical to `==`.
-
-  L284 RESOLVED: now `if not a["count_with_val"]:`, which has no operator.
-       It had been `a["count_with_val"] == 0` -> `<= 0`. The accumulator is initialised to 0
-       and only ever `+= 1`, so it cannot go negative and `<=` cannot differ.
-
-  L28  RESOLVED by Rob's ruling: killed with a test asserting the module binds
-       no type-only name at runtime. It had been `if TYPE_CHECKING:` ->
-       `if not TYPE_CHECKING:`, which I called runtime-inert and ruff's business.
-       Ruff does own the placement; that was never a reason the branch could not
-       be observed.
-"""
+"""Behavioural coverage for bases_exec property and function dispatch arms."""
 
 from __future__ import annotations
 
@@ -159,34 +93,24 @@ class TestGroupingDispatch:
         assert _labels(idx, prop) == expected
 
     def test_no_two_arms_produce_the_same_labels(self, idx):
-        """The property the chain exists to provide. A mutated comparison that
-        routes one property into another arm collapses two of these together."""
+        """No two property arms produce the same labels."""
         seen = {prop: tuple(_labels(idx, prop)) for prop in GROUPING}
         assert len(set(seen.values())) == len(seen)
 
     def test_a_file_property_below_file_ext_still_reads_frontmatter(self, idx):
-        """`file.aaa` sorts BELOW "file.ext", "file.folder", "file.name" and
-        "file.path" — my first pass used `file.zzz`, which sorts ABOVE all four
-        and therefore could not separate `==` from `<=` at any of them. The
-        re-measure caught it: L84 was still alive."""
+        """A file property below file.ext still reads frontmatter."""
         assert _labels(idx, "file.aaa") == ["1", "2", "3"]
         assert _labels(idx, "file.aaa") != _labels(idx, "file.ext")
         assert _labels(idx, "file.aaa") != _labels(idx, "file.path")
 
     def test_an_unknown_file_property_reads_frontmatter_minus_the_prefix(self, idx):
-        """`prop[5:]` — len("file.") is 5. A [4:] slice looks up ".zzz" and a
-        [6:] slice looks up "zz"; neither key exists, so both would collapse
-        every note into a single "(None)" group."""
+        """An unknown file property reads frontmatter with the file. prefix removed."""
         assert _labels(idx, "file.zzz") == ["a", "b", "c"]
         assert _labels(idx, "file.zzz") != ["(None)"]
 
 
 class TestSortingDispatch:
-    """sort_key's file.* chain — the same shape, a different chain.
-
-    NOT the same arms: sort_key has NO `file.ext` branch, so `file.ext` falls
-    through to the frontmatter lookup. That asymmetry is pinned below.
-    """
+    """sort_key dispatches file.* properties through its own chain."""
 
     @pytest.mark.parametrize(("prop", "expected"), sorted(SORTING.items()))
     def test_each_arm_produces_its_own_order(self, idx, prop, expected):
@@ -197,39 +121,17 @@ class TestSortingDispatch:
         assert len(set(seen.values())) == len(seen)
 
     def test_sorting_has_no_file_ext_arm_but_grouping_does(self, idx):
-        """A real asymmetry between the two chains, not a bug to fix here.
-
-        Grouping resolves file.ext to the suffix; sorting has no such branch, so
-        it reads frontmatter["ext"], finds nothing, and every key is "" — a
-        stable no-op sort. Pinned so neither chain silently grows to match the
-        other.
-        """
+        """Sorting has no file.ext arm while grouping does."""
         assert _labels(idx, "file.ext") == ["md"]
         assert _order(idx, "file.ext") == _order(idx, "file.nonexistent")
 
     def test_a_frontmatter_key_below_file_path_is_not_the_path_arm(self, idx):
-        """The survivor my first pass left alive at L317.
-
-        sort_key has NO `file.ext` branch, so `file.ext` and every unknown
-        `file.*` name fall through to the frontmatter lookup TOGETHER — and both
-        sort below "file.path". I compared those two against each other, which
-        `<=` satisfies exactly as well as `==` does, because it routes BOTH into
-        the path arm and they stay equal. Separating them needs a name below
-        "file.path" that resolves to REAL frontmatter and whose order differs
-        from the path order.
-        """
+        """A frontmatter key sorting below file.path is not the path arm."""
         assert _order(idx, "file.aaa") == ["Beta", "Zeta", "Gamma"]
         assert _order(idx, "file.aaa") != _order(idx, "file.path")
 
     def test_the_frontmatter_sort_actually_reorders(self, idx):
-        """The property that makes the [5:] slice killable at all.
-
-        A wrong slice looks up a key that does not exist, so every sort key
-        becomes "" and Python's stable sort leaves the list exactly as it found
-        it. That is indistinguishable from a correct sort UNLESS the correct
-        order differs from the incoming one — so this asserts the reorder
-        happened, not merely that some order came back.
-        """
+        """A frontmatter sort reorders the rows."""
         unsorted = _order(idx, "file.nonexistent")
         assert _order(idx, "file.zzz") != unsorted
 
@@ -238,11 +140,7 @@ class TestSortingDispatch:
 
 
 class TestDirectionIsExactlyDesc:
-    """`direction == "DESC"` — only that literal reverses.
-
-    Mutated to `>= "DESC"`, any direction string sorting at or above "DESC"
-    reverses too. "ASC" does not (A < D), so the existing tests could not tell.
-    """
+    """Only the literal "DESC" reverses sort direction."""
 
     def test_an_arbitrary_direction_does_not_reverse_the_sort(self, idx):
         assert _order(idx, "file.name", "ZZZ") == _order(idx, "file.name", "ASC")
@@ -255,12 +153,7 @@ class TestDirectionIsExactlyDesc:
 
 
 class TestSummaryFunctionDispatch:
-    """Six aggregates over num = {10, 2, 6}, each a distinct number.
-
-    count 3 · sum 18 · average 6 · min 2 · max 10 · range 8. Nothing shares a
-    value, so a mutated `s.function == "sum"` that routes into another arm
-    changes the answer.
-    """
+    """Each of the six aggregates yields its own value over num = {10, 2, 6}."""
 
     def _summary(self, index, function: str, prop: str = "num"):
         view = ViewConfig(
@@ -289,20 +182,14 @@ class TestSummaryFunctionDispatch:
         assert len(set(got.values())) == len(got)
 
     def test_sum_over_nothing_is_zero_and_the_rest_are_none(self, idx):
-        """The `count_with_val == 0` arm: `0 if s.function == "sum" else None`.
-        Sum of an empty set is 0; there is no meaningful max of nothing."""
+        """A sum over no values is zero and the other aggregates are None."""
         assert self._summary(idx, "sum", prop="absent") == 0
         assert self._summary(idx, "max", prop="absent") is None
         assert self._summary(idx, "average", prop="absent") is None
 
 
 class TestUnsupportedViewTypes:
-    """The two early returns the re-measure showed were still unasserted.
-
-    `total=0` appears in THREE early returns — unknown view name, map view, and
-    an unsupported type. My first pass asserted only the first, so mutating the
-    map arm's literal changed a value nothing read.
-    """
+    """Unsupported view types take their early-return paths."""
 
     def test_a_map_view_returns_nothing_with_a_warning(self, idx):
         view = ViewConfig(name="M", type="map")
@@ -327,19 +214,7 @@ class TestUnsupportedViewTypes:
 
 
 class TestUnrecognisedSummaryFunction:
-    """An unknown function name must produce NO result — and that is the only
-    input that separates `==` from `>=` / `<=` in this chain.
-
-    FOUND BY SPOT-CHECKING, not by reading. `elif s.function == "sum"` mutated
-    to `>= "sum"` survived the whole class above, because among the six valid
-    names only "sum" itself satisfies `>= "sum"` — "average", "max", "min" and
-    "range" all sort below it, and "count" is caught by an earlier arm. The
-    mutant is equivalent ON THE VALID DOMAIN and differs only outside it.
-
-    So the discriminator is a name that sorts OUTSIDE the valid set: "zzz" lies
-    above every one of them and "aaa" below, and the correct answer for both is
-    the same — the aggregate is skipped entirely and its key never appears.
-    """
+    """An unknown summary function produces no result."""
 
     def _summaries(self, index, function: str, prop: str = "num"):
         view = ViewConfig(
@@ -362,9 +237,7 @@ class TestUnrecognisedSummaryFunction:
         assert "agg" not in self._summaries(idx, "aaa")
 
     def test_an_unknown_function_over_an_absent_property_is_none_not_zero(self, idx):
-        """The empty-accumulator arm reads `0 if s.function == "sum" else None`.
-        Mutated to `>= "sum"`, an unknown name above "sum" reports 0 — a real
-        number where there was no data at all."""
+        """An unknown function over an absent property is None, not zero."""
         assert self._summaries(idx, "zzz", prop="absent") == {"agg": None}
         assert self._summaries(idx, "sum", prop="absent") == {"agg": 0}
 
@@ -373,8 +246,7 @@ class TestViewSelection:
     """The selection loop's `break`, and the miss path's total."""
 
     def test_the_first_matching_view_wins(self, idx):
-        """`break` -> `continue` makes the LAST match win instead. Only two
-        views sharing a name can tell them apart."""
+        """The first matching view wins."""
         views = [
             ViewConfig(name="Dup", type="table"),
             ViewConfig(name="Dup", type="cards"),

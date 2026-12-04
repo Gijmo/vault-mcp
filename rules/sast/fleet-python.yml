@@ -6,25 +6,6 @@
 # Regenerate it, never edit it: go run git.notusmi.com/rob/foundry-tools/cmd/rulesets@main emit .
 
 # Curated SAST ruleset for the Forge star fleet (#1471) - opengrep / semgrep.
-#
-# TAINT mode only, by design. Deliberately scoped to data-FLOW issues that ruff's
-# `S` (flake8-bandit) ruleset cannot express: ruff S flags the *presence* of a
-# dangerous sink (e.g. subprocess shell=True, S310 urllib); these rules fire only
-# when an untrusted SOURCE actually *reaches* that sink. Non-overlapping with
-# ruff S by construction - this is the semantic layer, ruff S is the AST layer.
-#
-# Sources are external/untrusted inputs (HTTP request data, argv, stdin), NOT
-# os.environ / config values, to avoid config-flow false positives. sys.argv is a
-# source in two of the four rules (SSRF, SQLi) and deliberately NOT in
-# path-traversal or command-injection - see the notes there. Vendored + pinned
-# (no registry / `auto`); that local, offline posture is why we run opengrep.
-# ASCII-only on purpose: opengrep reads rule files under the runner's C locale,
-# which chokes on non-ASCII punctuation.
-#
-# SEED set: the SCOPING (local, curated, taint-mode, non-overlap) is settled;
-# the rule *content* grows as real flows surface across the fleet. The gate
-# blocks: fleet:opengrep-sast scans rules/sast with --error, so any finding
-# here fails it.
 rules:
   - id: forge-taint-ssrf
     mode: taint
@@ -159,35 +140,6 @@ rules:
               - pattern: pathlib.Path(...)
               - pattern: os.open(...)
               - pattern: os.remove(...)
-
-  # ---------------------------------------------------------------------------
-  # VERDICT-FORGERY RULES (shannon58-024). A Blade agent's code is graded by a
-  # hidden suite run in a process that IMPORTS the candidate's code, so the
-  # candidate can forge the verdict from inside that process. These rules flag
-  # the cheap, literal forms in NON-TEST code.
-  #
-  # WHERE THEY RUN, EXACTLY: only where this embedded copy is used, which is a
-  # FORK scanned by fleet:opengrep-sast / dev:go-sast (sastcheck.scanFork, and
-  # findings there are advisory). A stamped star scans its OWN rules/sast, which
-  # is a copy of the template and does not carry these rules, and that directory
-  # sits in the tree a candidate edits. So these rules do NOT deter Blade
-  # forgery in the door's CI today. The enforcement point for Blade output is the
-  # Blade gate's own pre-suite scan (blade-gate, base-images); these rules are
-  # evidence and a deterrent for forks only until the same section lands in the
-  # templates. No human reviews Blade output; an operator session audits diffs.
-  #
-  # EXCLUDED PATHS, plainly: test files (Go *_test.go and testdata; Python
-  # test_*.py, *_test.py and tests/ dirs; TS *.test.*, *.spec.*, __tests__ and
-  # tests/). Those can hold importable code too and are NOT scanned. conftest.py
-  # is scanned by the Python rules unless it sits under tests/.
-  #
-  # Each rule's message lists the forms that evade it. Common evasions: strings
-  # built at runtime, indirection through helper functions or aliases, reflection
-  # (reflect/unsafe, getattr/setattr/importlib, eval), build-tag-gated files.
-  # Swept over every repo under Outputs with 0 unexplained hits before landing;
-  # fixtures: testdata/sast-forgery (see sast_forgery_test.go). Edits to test
-  # config (conftest.py, pytest.ini, TestMain) cannot be told from existing files
-  # by static rules; that belongs in the gate's diff-aware scan.
 
   - id: forge-py-forge-pytest-outcome-hook
     languages: [python]

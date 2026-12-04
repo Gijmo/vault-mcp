@@ -1,15 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Rob Fischer
-#
 # SPDX-License-Identifier: Apache-2.0
 
-"""Compute Receiver — turns structured payloads into vault notes.
-
-phdb's periodic compute jobs (Atlas recomputes, summaries, rollups) emit a
-structured payload; the Compute Receiver renders it through a named template
-and writes the result through the Convention Gate, stamped ``ai-computed``.
-Rendering is pure string substitution — **no LLM runs here** (phdb owns all
-model calls). Same payload + template always yields a byte-identical note.
-"""
+"""Compute Receiver — turns structured payloads into vault notes."""
 
 from __future__ import annotations
 

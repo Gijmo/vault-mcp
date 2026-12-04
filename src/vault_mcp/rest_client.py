@@ -2,35 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""HTTP client for the Obsidian Local REST API.
-
-Wraps httpx.Client with reachability caching, backoff on repeated failures,
-and a closed error-code vocabulary. All public methods return a uniform
-envelope: {"ok": True, "data": ...} or {"ok": False, "error": "<code>", "detail": "<msg>"}.
-
-Error codes (closed vocabulary):
-    rest_unreachable     — network/timeout
-    rest_no_key          — key file missing or unreadable
-    rest_unauthorized    — 401
-    rest_not_found       — 404
-    rest_obsidian_error  — 5xx from API
-    rest_invalid_request — 4xx other than 401/404
-"""
-
-# VERIFY: `dict[str, Any]` at the JSON boundary, and only there.
-#
-# An MCP tool return IS a JSON object, so the value type is open by the
-# protocol's own contract — pinning it to a TypedDict per verb would encode a
-# wire shape the client is free to ignore, and would still be `Any` one level
-# down where Obsidian's REST payloads and YAML frontmatter arrive untyped.
-# Measured 2026-08-22: of 276 `Any` in this package, 127 are `-> dict[str, Any]`
-# verb returns and 34 are `list[dict[str, Any]]` rows of the same. This is a
-# stated decision at the boundary, not an unexamined default.
-#
-# What is NOT excused by it: a BARE `: Any` or `-> Any` on anything that is not
-# that boundary. Those were audited to zero in this package on the same date —
-# the survivors are three sites in the Bases formula evaluator, each carrying
-# its own VERIFY where it sits.
+"""HTTP client for the Obsidian Local REST API."""
 
 from __future__ import annotations
 
@@ -53,29 +25,11 @@ DEFAULT_REST_URL = "http://127.0.0.1:27123"
 
 _BACKOFF_STEPS = [30, 300, 1800]
 
-#: The ``Markdown-Patch-Version`` this client speaks on PATCH. The Local REST API
-#: (5.x) refuses ``Target-Type``/``Target`` headers on a PATCH unless the version
-#: is explicit (``40084``: they are ambiguous between the deprecated 1.x format and
-#: raw-content mode). ``2`` is the non-deprecated one; ``1`` sunsets in 6.0.
 PATCH_VERSION = "2"
 
 
 def frontmatter_json(raw: str) -> str:
-    """Encode a frontmatter value as the JSON body of a raw-content PATCH.
-
-    In ``Markdown-Patch-Version: 2`` raw-content mode the body's content type
-    picks the instruction field: ``text/*`` fills ``content`` (headings, blocks),
-    ``application/json`` fills ``value``, and a frontmatter target takes only
-    ``value`` (``40081`` otherwise). So a frontmatter PATCH sends this string as
-    ``application/json``.
-
-    ``raw`` is YAML-parsed first, keeping the verbs' contract that ``"true"`` is
-    a boolean and ``"42"`` a number. The empty string stays the empty string
-    (``yaml.safe_load("")`` is None, which would silently null the field), and so
-    does anything YAML cannot parse or JSON cannot carry (a date such as
-    ``2026-10-16`` loads as ``datetime.date``; NaN/inf are not JSON): it is sent
-    as the original text, a JSON string.
-    """
+    """Encode a frontmatter value as the JSON body of a raw-content PATCH."""
     try:
         parsed = yaml.safe_load(raw) if raw.strip() else raw
         return json.dumps(parsed, allow_nan=False)
@@ -83,33 +37,16 @@ def frontmatter_json(raw: str) -> str:
         return json.dumps(raw)
 
 
-#: How many ``name (n)`` candidates a trash move probes before giving up.
 _TRASH_NAME_TRIES = 100
 
 
 def vault_url(path: str, prefix: str = "/vault/") -> str:
-    """Build a request path for a vault-relative note path, percent-encoded.
-
-    Each segment is quoted (``/`` separators kept), so a ``#``, ``?`` or ``%`` in
-    a filename stays part of the path instead of becoming a fragment, a query
-    string or a mis-decoded escape. Non-ASCII (em-dashes) is UTF-8 encoded.
-    """
+    """Build a request path for a vault-relative note path, percent-encoded."""
     return prefix + urllib.parse.quote(path, safe="/")
 
 
 def _encode_target(value: str, target_type: str = "heading") -> str:
-    """Encode a PATCH ``Target`` header value for ``Markdown-Patch-Version: 2``.
-
-    Raw-content mode (the API's ``PATCH`` documentation) types the encoding by
-    ``Target-Type``: a **heading** Target is the heading *path* as JSON, then
-    percent-encoded (``["A","B"]`` -> ``%5B%22A%22%2C%22B%22%5D``); **block** and
-    **frontmatter** Targets are the plain id/key, percent-encoded. Everything is
-    encoded (``safe=""``), so the header is latin-1 clean and a literal ``%`` or
-    em-dash survives the server's ``decodeURIComponent``.
-
-    Callers still hand over the 1.x spelling of a heading path -- ``::``-joined,
-    optionally with leading ``#`` markup -- which is split into the JSON path.
-    """
+    """Encode a PATCH ``Target`` header value for ``Markdown-Patch-Version: 2``."""
     if target_type == "heading":
         parts = [re.sub(r"^#+\s*", "", part.strip()) for part in value.split("::")]
         value = json.dumps(parts, ensure_ascii=False, separators=(",", ":"))
@@ -125,11 +62,7 @@ class ObsidianRESTClient:
         key_path: str | Path | None = None,
         api_key: str | None = None,
     ):
-        """Build a REST client for `base_url`.
-
-        The API key is taken from `api_key` if provided (e.g. injected from a
-        secrets manager), otherwise read from `key_path` if given.
-        """
+        """Build a REST client for `base_url`."""
         self._base_url = base_url.rstrip("/")
         self._api_key: str | None = None
         self._key_error: str | None = None
@@ -187,16 +120,7 @@ class ObsidianRESTClient:
         return time.time() - self._last_probed > self._probe_ttl
 
     def close(self) -> None:
-        """Close the underlying HTTP connection pool.
-
-        The client owns an httpx.Client and previously had no way to release
-        it. In the long-lived MCP server that is one socket for the process
-        lifetime and benign; anywhere a client is short-lived — a test, a CLI
-        invocation, a script — it leaks. Surfaced by running the REST tests
-        against the live API for the first time: under
-        `filterwarnings = ["error"]` the ResourceWarning from the finalizer is
-        an error, so the leak stops being invisible.
-        """
+        """Close the underlying HTTP connection pool."""
         self._client.close()
 
     def __enter__(self) -> Self:
@@ -396,13 +320,7 @@ class ObsidianRESTClient:
         accept: str = "application/json",
         extra_headers: dict[str, str] | None = None,
     ) -> dict[str, Any]:
-        """PATCH a note section. Headers select target + operation.
-
-        Header targeting is sent as ``Markdown-Patch-Version: 2`` with the
-        ``Target`` encoded per ``Target-Type`` (JSON heading path, plain
-        block/frontmatter key), percent-encoded so non-ASCII survives latin-1
-        header encoding. See ``_encode_target``.
-        """
+        """PATCH a note section. Headers select target + operation."""
         if extra_headers and "Target" in extra_headers:
             extra_headers = {
                 **extra_headers,
@@ -431,16 +349,7 @@ class ObsidianRESTClient:
 
 
 class RestNoteIO:
-    """Convention Gate ``NoteIO`` over the Obsidian Local REST API.
-
-    The session-0 alternative to the CLI-backed ``ObsidianNoteIO``: the CLI talks
-    to Obsidian over same-session IPC and cannot reach a desktop (session-1)
-    instance, but the REST API is HTTP on loopback and crosses the session
-    boundary. ``PUT /vault/{path}`` creates/overwrites and ``GET /vault/{path}``
-    reads — writes still go through Obsidian, so its indexing fires. Raises
-    ``ObsidianIOError`` (the shared NoteIO error the Gate's envelope maps) on any
-    non-ok REST response.
-    """
+    """Convention Gate ``NoteIO`` over the Obsidian Local REST API."""
 
     def __init__(self, client: ObsidianRESTClient) -> None:
         """Wrap an ObsidianRESTClient for note read/write via REST."""
@@ -470,15 +379,7 @@ class RestNoteIO:
             raise ObsidianIOError(f"REST write {path}: {res.get('error')}: {res.get('detail')}")
 
     def _put_free_trash(self, path: str, content: str) -> None:
-        """PUT `content` under ``.trash/`` at the first name Obsidian will accept.
-
-        ``.trash/`` is a dot-folder Obsidian does not index, so a file left there
-        by an earlier delete of a same-named note is invisible to the vault but
-        still on disk, and ``PUT`` then fails ``File already exists``. Measured
-        2026-10-07: ``.trash/Brain Soup/2026-10-07-note.0.md`` held an unrelated
-        252-byte note, which wedged every later delete of a note with that name.
-        Fall through ``name (1).md``, ``name (2).md`` ... instead of failing.
-        """
+        """PUT `content` under ``.trash/`` at the first name Obsidian will accept."""
         stem, dot, ext = path.rpartition(".")
         if not dot or "/" in ext:
             stem, dot, ext = path, "", ""
@@ -496,26 +397,15 @@ class RestNoteIO:
         )
 
     def delete_note(self, path: str) -> None:
-        """Move a note to the vault-local ``.trash/`` (read -> copy -> remove origin).
-
-        The content is re-PUT under ``.trash/{path}`` and only then is the
-        original removed, so a failed delete never loses the note and the file
-        stays recoverable from inside Obsidian.
-        """
-        content = self.read_note(path)  # raises ObsidianIOError if absent
+        """Move a note to the vault-local ``.trash/`` (read -> copy -> remove origin)."""
+        content = self.read_note(path)
         self._put_free_trash(path, content)
         res = self._client.delete(vault_url(path))
         if not res.get("ok"):
             raise ObsidianIOError(f"REST delete {path}: {res.get('error')}: {res.get('detail')}")
 
     def list_notes(self, directory: str = "", *, recursive: bool = True) -> list[str]:
-        """List ``.md`` note paths under ``directory`` (recursive by default).
-
-        Uses the REST directory listing (``GET /vault/{dir}/`` -> ``{files: [...]}``,
-        subfolders carry a trailing ``/``). Skips Obsidian's ``.trash/``. Returns
-        an empty list when the directory is unreachable rather than raising — a
-        scan over a missing subtree is empty, not an error.
-        """
+        """List ``.md`` note paths under ``directory`` (recursive by default)."""
         prefix = directory.strip("/")
         listing = vault_url(prefix) + "/" if prefix else "/vault/"
         res = self._client.get(listing, accept="application/json")

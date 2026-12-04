@@ -2,11 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""The vault-schema type model — its exceptions and its dataclasses.
-
-Split out of schema.py under vault-mcp#5294 (617 LOC, over the 600 block).
-`vault_mcp.schema` re-exports every name, so no import site moved.
-"""
+"""The vault-schema type model — its exceptions and its dataclasses."""
 
 from __future__ import annotations
 
@@ -18,7 +14,6 @@ if TYPE_CHECKING:
 
 SCHEMA_ENV_VAR = "VAULT_MCP_SCHEMA"
 
-# Allowed write-protection rule kinds (Convention Gate enforces the semantics).
 PROTECTION_RULES: frozenset[str] = frozenset(
     {
         "body-immutable",
@@ -29,10 +24,6 @@ PROTECTION_RULES: frozenset[str] = frozenset(
     }
 )
 
-# Per-@type write-mode: who may create a note of this type through the Gate.
-#   agent            — caller-creatable via the Gate (normal authoring)
-#   materialize-only — Gate rejects agent-create; the materialize verb renders it
-#   pure-DB          — never a vault file; the Gate rejects any vault-write
 WRITE_MODES: frozenset[str] = frozenset({"agent", "materialize-only", "pure-DB"})
 
 
@@ -49,7 +40,6 @@ def _is_geo(value: object) -> bool:
     return True
 
 
-# Named value formats the Gate can enforce (constraint kind: format, not enum).
 FORMAT_VALIDATORS: dict[str, Callable[[object], bool]] = {"geo": _is_geo}
 
 
@@ -71,13 +61,7 @@ class RouteError(SchemaError):
 
 @dataclass(frozen=True)
 class Route:
-    """A routing rule: match optional note_type / pillar / discriminator.
-
-    ``discriminator`` is an optional ``(field, allowed_values)`` pair matched
-    against the note's attributes (e.g. Product ``category`` → Supplements vs
-    Things). A route carrying a discriminator is *more specific* than one
-    without; ``resolve_directory`` lets the most specific match win.
-    """
+    """A routing rule: match optional note_type / pillar / discriminator."""
 
     directory: str
     note_type: str | None = None
@@ -127,16 +111,7 @@ class PillarDefault:
 
 @dataclass(frozen=True)
 class TypeConfig:
-    """Per-@type governance configuration resolved from the schema's ``types``.
-
-    The Gate stamps admin fields and routes; the caller supplies factual data.
-    This config tells the Gate which fields a type *requires*, which freeform
-    fields it *permits*, the controlled vocabularies it enforces on *values*,
-    and the type's *write-mode* (who may create it through the Gate).
-
-    ``value_constraints`` is a tuple of ``(field, allowed_values)`` pairs rather
-    than a dict so the dataclass stays hashable and frozen like its siblings.
-    """
+    """Per-@type governance configuration resolved from the schema's ``types``."""
 
     type_name: str
     required_fields: tuple[str, ...] = ()

@@ -1,27 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Rob Fischer
-#
 # SPDX-License-Identifier: Apache-2.0
 
-"""The Bases evaluator — the restricted formula engine and filters.
-
-Split out of bases.py under vault-mcp#5294 (1400 LOC, over the 600 block).
-`vault_mcp.bases` re-exports everything public, so no import site moved.
-"""
-
-# VERIFY: `dict[str, Any]` at the JSON boundary, and only there.
-#
-# An MCP tool return IS a JSON object, so the value type is open by the
-# protocol's own contract — pinning it to a TypedDict per verb would encode a
-# wire shape the client is free to ignore, and would still be `Any` one level
-# down where Obsidian's REST payloads and YAML frontmatter arrive untyped.
-# Measured 2026-08-22: of 276 `Any` in this package, 127 are `-> dict[str, Any]`
-# verb returns and 34 are `list[dict[str, Any]]` rows of the same. This is a
-# stated decision at the boundary, not an unexamined default.
-#
-# What is NOT excused by it: a BARE `: Any` or `-> Any` on anything that is not
-# that boundary. Those were audited to zero in this package on the same date —
-# the survivors are three sites in the Bases formula evaluator, each carrying
-# its own VERIFY where it sits.
+"""The Bases evaluator — the restricted formula engine and filters."""
 
 from __future__ import annotations
 
@@ -41,15 +21,6 @@ from vault_mcp.bases_model import (
 )
 
 log = logging.getLogger(__name__)
-
-# ---------------------------------------------------------------------------
-# Dataclasses
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
-# Evaluator — Tier 2 Restricted (T004, T005, T006)
-# ---------------------------------------------------------------------------
 
 
 class FormulaError(Exception):
@@ -79,52 +50,20 @@ class FormulaEvaluator:
         self.regex_timeout = regex_timeout
         self._current_depth = 0
 
-    # VERIFY: Any is the return of an expression EVALUATOR — a Bases formula
-    # yields whatever its expression yields (str, int, bool, list, None), so
-    # the type is genuinely open at this boundary. `object` was tried and is
-    # wrong here: every caller then needs a narrow before arithmetic or
-    # comparison the evaluator has already validated, which relocates the
-    # check rather than performing it. The SAFETY of what runs is enforced by
-    # the AST visitor below (an allowlist of node types), not by this
-    # annotation.
     def evaluate(self, expression: str) -> Any:
         """Evaluate a Tier-2 formula expression against the bound context."""
-        # Pre-process JS syntax: if( -> _if_( , x => -> lambda x: , and /regex/ -> "/regex/"
-        # We protect string literals from being corrupted.
-        # Group 1: strings
-        # Group 2: regexes
-        # Group 3: if(
-        # Group 4: var =>
         pattern = r'("[^"\\]*(?:\\.[^"\\]*)*"|\'[^\'\\]*(?:\\.[^\'\\]*)*\')|(/[^/\\\n]*(?:\\.[^/\\\n]*)*\/)|\b(if)\s*\(|(\b\w+)\s*=>'
 
         def replacer(m: re.Match[str]) -> str:
-            # The string-literal case is the FALLTHROUGH, not its own arm.
-            #
-            # It used to read `if m.group(1): return m.group(1)` above a
-            # `return m.group(0)` that nothing could reach — every branch of
-            # the alternation captures a group, so a match always has one of
-            # 1..4. Two dead-ish sites carrying live mutants, and group(0) and
-            # group(1) are the same text for a string literal anyway. Now the
-            # untouched-passthrough is the single exit and it is reachable.
-            if m.group(2):  # regex literal
+            if m.group(2):
                 return f'"{m.group(2)}"'
-            if m.group(3):  # if(
+            if m.group(3):
                 return "_if_("
-            if m.group(4):  # var =>
+            if m.group(4):
                 return f"lambda {m.group(4)}:"
-            # `m.group()`, not `m.group(0)`: the no-argument form returns the
-            # whole match, so there is no index literal to mutate into an
-            # equivalent — for a string-literal match group 0 and group 1 are
-            # the same text, so `group(1)` survived every possible test.
-            return m.group()  # string literal — passed through untouched
+            return m.group()
 
         try:
-            # Pre-processing lives INSIDE the guard. It used to sit above it, so
-            # a failure while rewriting the expression escaped as a raw
-            # exception rather than a FormulaError — and that raw path was the
-            # only thing that could reach evaluate_formula's `except Exception`
-            # arm. With it inside, `evaluate` raises FormulaError and nothing
-            # else, which is what its callers already assumed.
             cleaned = re.sub(pattern, replacer, expression)
             tree = ast.parse(cleaned, mode="eval")
             return self._visit(tree.body)
@@ -133,9 +72,6 @@ class FormulaEvaluator:
                 raise
             raise FormulaError(f"Evaluation failed: {e}") from e
 
-    # VERIFY: same open return as `evaluate` — this is its recursive step,
-    # dispatching over the allowlisted ast node types and returning each
-    # node's value.
     def _visit(self, node: ast.AST) -> Any:
         try:
             if isinstance(node, ast.Constant):
@@ -178,14 +114,12 @@ class FormulaEvaluator:
                         if len(node.args) != 3:
                             raise FormulaError("if() requires 3 arguments")
                         condition = self._visit(node.args[0])
-                        # Eager evaluation of the chosen branch
                         if condition:
                             return self._visit(node.args[1])
                         return self._visit(node.args[2])
                     finally:
                         self._current_depth -= 1
 
-                # Evaluate arguments for other functions
                 args = [self._visit(arg) for arg in node.args]
 
                 if func_name == "html":
@@ -195,7 +129,6 @@ class FormulaEvaluator:
                     target = self._visit(node.func.value)
                     method = node.func.attr
 
-                    # Graceful null handling for method targets
                     if target is None:
                         return None
 
@@ -232,14 +165,6 @@ class FormulaEvaluator:
                     return (left or 0) + (right or 0)
 
             if isinstance(node, ast.Compare):
-                # UNPACKED, with no length check at all.
-                #
-                # An ast.Compare always carries at least one operator, so on a
-                # never-empty list EVERY spelling of the guard has an equivalent
-                # mutant: `== 1` matches `<= 1`, and `> 1` matches `!= 1`. I
-                # wrote it both ways and the gate reported a survivor each time.
-                # The unpack rejects a chain by itself — the same check, stated
-                # once instead of twice.
                 try:
                     (op,) = node.ops
                     (comparator,) = node.comparators
@@ -273,11 +198,6 @@ class FormulaEvaluator:
         if is_regex:
             regex_str = pattern_str[1:-1]
             try:
-                # `regex`, not `re`: the stdlib engine holds the GIL for the
-                # whole substitution, so the ThreadPoolExecutor this replaced
-                # could never be preempted and the timeout bounded nothing
-                # (vault-mcp#5310). `regex` checks the clock DURING matching,
-                # so the configured value is the actual wall-time ceiling.
                 return regex.sub(
                     regex_str,
                     str(replacement),
@@ -293,9 +213,6 @@ class FormulaEvaluator:
         else:
             return target_str.replace(pattern_str, str(replacement))
 
-    # VERIFY: `item` is one row of a Bases result (arbitrary frontmatter
-    # values) and the return is the lambda's own value — both open for the
-    # same reason `evaluate` is.
     def _eval_lambda(self, node: ast.Lambda, item: Any) -> Any:
         if not node.args.args:
             raise FormulaError("Lambda requires at least one argument")
@@ -305,11 +222,6 @@ class FormulaEvaluator:
         evaluator = FormulaEvaluator(sub_context, self.max_depth, self.regex_timeout)
         evaluator._current_depth = self._current_depth
         return evaluator._visit(node.body)
-
-
-# ---------------------------------------------------------------------------
-# Evaluator — filter (T016)
-# ---------------------------------------------------------------------------
 
 
 def evaluate_filter(
@@ -367,21 +279,6 @@ def evaluate_filter(
     return False
 
 
-# ---------------------------------------------------------------------------
-# Evaluator — formula (T017)
-# ---------------------------------------------------------------------------
-
-
-# The (value, error) pair every formula evaluation returns.
-#
-# Named rather than spelled inline as `tuple[Any, str | None]`. The inline form
-# put a `|` inside a MULTI-LINE signature, and the mutation gate's
-# annotation-inert classifier works by parsing each side of the diff — a hunk
-# reading `) -> tuple[Any, str | None]:` is not parseable on its own, so it
-# fell through to "cannot prove inert" and eleven mutants were reported as test
-# gaps. As an alias the operator moves to a module-level assignment that IS
-# evaluated at import, where a mutated `str - None` raises TypeError and the
-# mutant dies honestly instead of lingering as an unprovable survivor.
 FormulaResult = tuple[Any, str | None]
 
 
@@ -419,10 +316,6 @@ def evaluate_formula(
         except FormulaDepthError as e:
             return (None, str(e))
         except FormulaError as e:
-            # No trailing `except Exception`. `evaluate` now does ALL of its
-            # work inside its own guard and converts anything that is not
-            # already a FormulaError into one, so the catch-all that used to sit
-            # here was unreachable — a live mutant on a line no input executes.
             return (None, f"Evaluation error: {e}")
 
     m = _NOTE_KEY_RE.match(expr)

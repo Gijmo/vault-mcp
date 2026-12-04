@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Tests for dissolve/materialize orchestration (VDV F3)."""
+"""Tests for dissolve and materialize orchestration."""
 
 from __future__ import annotations
 
@@ -56,11 +56,8 @@ def test_dissolve_writes_both_then_declares_then_deletes() -> None:
 
     assert res["ok"] is True
     assert res["deleted"] is True
-    # C5: the bridge is retired — no wave is declared, no dissolution id.
     assert res["dissolution_id"] is None
-    # C3: plan notes dissolve document-only (the plans sink is retired).
     assert [w["table"] for w in res["written"]] == ["documents"]
-    # C5: no declare — write then delete.
     assert poster.calls == [
         "/write/document",
     ]
@@ -74,20 +71,17 @@ def test_write_failure_does_not_delete() -> None:
     assert res["ok"] is False
     assert res["stage"] == "write"
     assert res["endpoint"] == "/write/document"
-    # The write failed so the file must remain (content recoverable).
     assert state["deleted"] is False
-    assert "/dissolution/declare" not in poster.calls  # never reached declare
+    assert "/dissolution/declare" not in poster.calls
 
 
 def test_declare_failure_does_not_delete() -> None:
-    # C5: the declare step is RETIRED — a poster that would fail declare never
-    # gets the chance; the dissolve completes on the write alone.
     poster = FakePoster(fail_endpoint="/dissolution/declare")
     res, state = _run(poster)
 
     assert res["ok"] is True
     assert res["deleted"] is True
-    assert state["deleted"] is True  # write succeeded -> delete proceeds
+    assert state["deleted"] is True
 
 
 def test_non_plan_note_writes_one_document() -> None:

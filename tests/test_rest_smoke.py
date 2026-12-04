@@ -2,38 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""REST-seam tests, replayed from a golden tape by default and live on demand.
-
-WHAT CHANGED AND WHY. This file used to require a running Obsidian and skip
-without one. Measured 2026-08-22: that meant all 25 of its tests had never run
-in CI a single time — the entire skip population of the suite was this one file.
-A skip is indistinguishable from a pass, so this read as REST coverage and was
-none.
-
-Now the same 25 assertions run twice over:
-
-  DEFAULT (CI)  against tests/substrate/rest.py replaying
-                tests/fixtures/rest/olrapi.tape.json — shapes recorded from the
-                live plugin v4.1.7, values synthetic (vault-mcp is published to
-                GitHub; a verbatim tape would commit real note content).
-  -m live       against the real API, unchanged behaviour, for the machine that
-                has Obsidian up.
-
-WHAT RUNNING THEM FOR THE FIRST TIME FOUND. Four of these tests were asserting
-against a vault that no longer exists:
-
-  * System/Governance/ is absent from BOTH the live vault and the WSL checkout,
-    so test_subdirectory and the JsonLogic glob were both pointed at an empty
-    path. Retargeted to System/, which does exist.
-  * The daily periodic note 404s whenever today's note has not been created —
-    an environmental fact, not a defect, so the live arm asserts the CONTRACT
-    (a well-formed note envelope OR a well-formed not-found envelope) instead
-    of assuming one branch.
-  * Dataview DQL cannot succeed at all against plugin 4.1.7, which advertises
-    only note+json, document-map+json and jsonlogic+json — and the bundle holds
-    no Dataview integration whatsoever. Rob ruled #5287 RETIRE, so those tests
-    are gone along with the verb; test_server.py asserts the absence instead.
-"""
+"""REST-seam tests, replayed from a golden tape by default and live on demand."""
 
 from __future__ import annotations
 
@@ -58,15 +27,8 @@ NOTE_JSON = "application/vnd.olrapi.note+json"
 MAP_JSON = "application/vnd.olrapi.document-map+json"
 JSONLOGIC = "application/vnd.olrapi.jsonlogic+json"
 
-# A directory that exists in the vault. The previous value, System/Governance,
-# does not — verified against the live API and both checkouts on 2026-08-22.
 REAL_DIR = "System"
 
-# THE SKIP-VS-FAIL CONTRACT, still here but now scoped to the LIVE arm only.
-# The default arm cannot skip: it has a tape and no external dependency.
-# VAULT_MCP_REST_REQUIRED truthy turns an unreachable API into a FAILURE rather
-# than a skip, per the fleet-wide <SCOPE>_<RESOURCE>_REQUIRED convention that
-# forge-testkit-go/containers sets and 13 repos read.
 REQUIRED_ENV = "VAULT_MCP_REST_REQUIRED"
 _TRUTHY = frozenset({"1", "true", "yes", "on"})
 
@@ -100,16 +62,6 @@ def _live() -> ObsidianRESTClient:
 @pytest.fixture(
     params=[
         pytest.param("tape", id="tape"),
-        # WHY THE LIVE ARM ALSO CARRIES `allow_network`. tests/conftest.py
-        # blocks every AF_INET/AF_INET6 socket for the whole suite, and it
-        # blocks by FAMILY -- 127.0.0.1:27123 is AF_INET, so the real REST API
-        # is refused along with everything else. Measured 2026-09-17 without
-        # this grant: `-m live` against a running Obsidian ERRORED at this
-        # fixture with `NetworkBlocked` (a RuntimeError, which `probe()`'s
-        # `except (httpx.HTTPError, OSError)` does not swallow), so the guard
-        # fails loud here rather than skipping. The grant rides on this
-        # PARAM, not on the module or the fixture, so it reaches exactly the
-        # live-arm items and never the tape arm, which stays guarded.
         pytest.param(
             "live",
             id="live",
@@ -118,15 +70,7 @@ def _live() -> ObsidianRESTClient:
     ]
 )
 def client(request: pytest.FixtureRequest):
-    """Every assertion below runs against BOTH backends.
-
-    The tape arm is unmarked, so it runs everywhere — including CI, where
-    `addopts` deselects `live`. The live arm carries the `live` marker and is
-    opt-in with `-m live` on a machine that has Obsidian up. One set of
-    assertions, two backends: the tape can never drift from the live API
-    without the live arm reddening, which is the property a hand-written mock
-    cannot give.
-    """
+    """Every assertion below runs against BOTH backends."""
     if request.param == "tape":
         yield TapeRESTClient()
         return
@@ -134,9 +78,6 @@ def client(request: pytest.FixtureRequest):
     try:
         yield live
     finally:
-        # Without this the httpx pool is finalized by the GC and raises a
-        # ResourceWarning, which filterwarnings = ["error"] turns into a
-        # failure. That is how the missing close() was found (see rest_client).
         live.close()
 
 
@@ -164,15 +105,7 @@ class TestActiveNote:
 
 class TestPeriodicNote:
     def test_daily_today(self, client):
-        """Today's daily note either exists or does not — both are well-formed.
-
-        Asserting `ok is True` assumed the note had been created today. Against
-        the live vault on 2026-08-22 it had not, and the API correctly answered
-        404 "Periodic note does not exist for the specified period." That is an
-        environmental fact, not a defect, so what is pinned here is the ENVELOPE
-        CONTRACT for both branches. The tape records the success branch, so the
-        default arm still exercises the note shape every run.
-        """
+        """Today's daily note either exists or does not — both are well-formed."""
         result = client.get(
             "/periodic/daily/",
             accept=NOTE_JSON,
@@ -210,7 +143,6 @@ class TestSearch:
 
     def test_empty_query(self, client):
         result = client.post("/search/simple/", params={"query": ""})
-        # Plugin may return 400 or empty — either is acceptable
         assert "ok" in result
 
 
@@ -223,11 +155,6 @@ class TestCommands:
     def test_execute_focus(self, client):
         result = client.post("/commands/editor:focus/")
         assert result["ok"] is True
-
-
-# -------------------------------------------------------------------
-# Phase 7 — Advanced query tools
-# -------------------------------------------------------------------
 
 
 class TestJsonLogic:
@@ -279,16 +206,7 @@ class TestListDirectory:
         assert any(f.endswith("/") for f in files)
 
     def test_subdirectory(self, client):
-        """A real subdirectory lists both notes and nested folders.
-
-        This used to assert `any("AGENTS" in f)` against System/Governance —
-        a directory that exists in neither the live vault nor the checkout. The
-        first live run then caught the replacement assertion drifting too: the
-        live System/ holds no AGENTS.md either. What is pinned now is the
-        listing CONTRACT the client depends on — .md entries plain, folders
-        suffixed "/" — which is what RestNoteIO.list_notes actually parses, and
-        which both arms satisfy without naming a file that can be moved.
-        """
+        """A real subdirectory lists both notes and nested folders."""
         result = client.get(f"/vault/{REAL_DIR}/")
         assert result["ok"] is True
         files = result["data"]["files"]

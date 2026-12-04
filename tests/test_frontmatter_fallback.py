@@ -8,7 +8,6 @@ import pytest
 
 from vault_mcp.parsers import _load_yaml_flat, parse_frontmatter
 
-# `title: x: y` is invalid YAML (nested mapping value), so these reach the fallback.
 BAD = "title: x: y\n"
 
 

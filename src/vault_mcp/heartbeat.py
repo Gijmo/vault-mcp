@@ -1,31 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Rob Fischer
-#
 # SPDX-License-Identifier: Apache-2.0
 
 
-"""Heartbeat publisher — emits {live, ready, metrics} to redpanda periodically.
-
-The async-worker arm of the universal op-contract: a background thread publishes
-this star's :class:`vault_mcp.health.HealthState` to the
-``{star}._ops.heartbeat`` topic on the redpanda broker every interval, so Nyx and
-operators can read the star's standing off the event backbone rather than only by
-dialing it.
-
-Wiring (the reference seam for the fleet):
-
-* :func:`beat` builds the ``{star, live, ready, metrics, ts, boot_id,
-  revision}`` payload — the ``ops.heartbeat-value`` contract nyx decodes —
-  and the loop hands it to a ``publish(topic, payload)`` callable. This was
-  ``stellar_core.AsyncHeartbeatPublisher`` until that SDK retired
-  (2026-10-18); the shape is the contract's, not the SDK's;
-* this module backs that callable with a ``confluent_kafka.Producer`` (the same
-  client the consumer uses), JSON-encoding the payload (the ``_ops`` topics are
-  schemaless JSON — no schema registry);
-* ``confluent_kafka`` is lazy-imported (the optional ``kafka`` extra) and the
-  whole thing degrades gracefully — a missing extra or an unreachable broker
-  never stops the MCP server. The producer batches in its own background thread;
-  ``poll(0)`` services delivery callbacks without blocking.
-"""
+"""Heartbeat publisher — emits {live, ready, metrics} to redpanda periodically."""
 
 from __future__ import annotations
 
@@ -46,28 +23,17 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Beat cadence — frequent enough that a missed beat is a quick liveness signal,
-# sparse enough to be negligible load (this is operator/Nyx liveness, not metrics
-# granularity — the OTel meter carries the fine-grained metrics).
 DEFAULT_INTERVAL_S = 30.0
 
-# Star name for the heartbeat payload (matches star.toml).
 _STAR_NAME = "vault-mcp"
 
-# Minted once per PROCESS — not per beat, not per client. The fleet's deploy
-# edge: the moment it changes is the moment a new instance took over.
 BOOT_ID = uuid.uuid4().hex
 
-# The image's build revision, stamped by the build; absent on an unstamped image.
 REVISION_ENV = "STELLAR_REVISION"
 
 
 def beat(state: HealthState, star: str = _STAR_NAME) -> dict[str, Any]:
-    """Return one heartbeat payload for *state*: the ``ops.heartbeat-value`` shape.
-
-    ``ts`` is RFC 3339 with a ``Z`` offset; ``revision`` is ``None`` on an
-    unstamped image rather than absent, which the contract declares nullable.
-    """
+    """Return one heartbeat payload for *state*: the ``ops.heartbeat-value`` shape."""
     revision = os.environ.get(REVISION_ENV, "").strip() or None
     return {
         "star": star,
@@ -81,19 +47,14 @@ def beat(state: HealthState, star: str = _STAR_NAME) -> dict[str, Any]:
 
 
 def _kafka_publish(bootstrap: str) -> Callable[[str, dict[str, Any]], None]:
-    """Build a ``(topic, payload) -> None`` publish callable backed by Kafka.
-
-    Lazy-imports ``confluent_kafka`` (the optional ``kafka`` extra) so the module
-    imports in environments without it (the CI gate). Raises ``ImportError`` when
-    the extra is absent — the caller treats that as "no heartbeat", not a crash.
-    """
+    """Build a ``(topic, payload) -> None`` publish callable backed by Kafka."""
     import confluent_kafka
 
     producer = confluent_kafka.Producer({"bootstrap.servers": bootstrap})
 
     def publish(topic: str, payload: dict[str, Any]) -> None:
         producer.produce(topic, json.dumps(payload).encode())
-        producer.poll(0)  # service delivery callbacks; non-blocking
+        producer.poll(0)
 
     return publish
 
@@ -101,12 +62,7 @@ def _kafka_publish(bootstrap: str) -> Callable[[str, dict[str, Any]], None]:
 def start_heartbeat(
     interval_s: float = DEFAULT_INTERVAL_S,
 ) -> threading.Thread | None:
-    """Start a daemon thread publishing this star's heartbeat to redpanda.
-
-    Returns the started thread, or ``None`` if the heartbeat could not start
-    (the ``kafka`` extra is absent) — a missing heartbeat must never stop the
-    MCP server from serving. The thread is a daemon: it dies with the process.
-    """
+    """Start a daemon thread publishing this star's heartbeat to redpanda."""
     settings = get_settings()
     try:
         publish = _kafka_publish(settings.kafka_bootstrap)
@@ -121,9 +77,6 @@ def start_heartbeat(
     topic = settings.heartbeat_topic
 
     def _loop() -> None:
-        # Beat immediately, then every interval. A publish fault (broker down) is
-        # logged and the loop continues — the next beat retries; the producer's
-        # own buffer + retry covers a transient broker outage.
         while True:
             try:
                 publish(topic, beat(current_health()))

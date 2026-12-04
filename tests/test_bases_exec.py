@@ -2,24 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Behavioural coverage for Base execution — view selection, grouping, sorting.
-
-Companion to test_bases_eval.py, written for the same reason: the mutation gate
-on PR #390 found ~4-in-10 of its real survivors in this module, all of them
-pre-existing (see that file's header).
-
-The shape here is property DISPATCH — `file.name` / `file.folder` / `file.path`
-/ `file.ext` / `formula.*` / bare frontmatter — repeated in three places
-(grouping, sorting, and the row projection). Every arm had mutants surviving
-because the suite exercised one arm and left the rest unvisited, so a mutated
-comparison routed a value to a different arm and no assertion noticed.
-
-`formula.` and `file.` slicing is the sharpest case: `_prop[8:]` mutated to
-`_prop[7:]` survives unless a test actually reads a formula-backed property by
-name, because an off-by-one in the slice produces a key nothing looks up and the
-result is `None` either way — indistinguishable unless the RIGHT key resolves to
-a real value.
-"""
+"""Behavioural coverage for Base execution: view selection, grouping and sorting."""
 
 from __future__ import annotations
 
@@ -78,8 +61,7 @@ class TestViewSelection:
         assert result.view_properties["type"] == "cards"
 
     def test_a_different_name_selects_a_different_view(self, idx):
-        """Pins the two against each other, so a mutated `==` that matched the
-        wrong view would change the answer."""
+        """Different view names select different views."""
         base = _base(
             views=[
                 ViewConfig(name="A", type="table"),
@@ -133,9 +115,7 @@ class TestGroupingPropertyDispatch:
         assert result.groups, f"{prop} produced no groups"
 
     def test_the_file_arms_disagree_with_each_other(self, idx):
-        """The point of the dispatch: for the same vault, grouping by name and
-        by folder must NOT give the same grouping. A mutated comparison that
-        routed one arm into another would collapse them."""
+        """Grouping by name and by folder gives different results for the same vault."""
 
         def keys(prop: str) -> set[str]:
             view = ViewConfig(
@@ -175,8 +155,6 @@ class TestFormulaPropertyDispatch:
             ],
         )
         result = execute_base(base, idx, view_name="G")
-        # len("formula.") == 8; a [7:] slice looks up ".tag", which no formula
-        # defines, and every row would fall into "(None)" instead.
         assert any(g.label == "grouped" for g in result.groups)
 
     def test_sorting_by_a_formula_uses_the_formula_value(self, idx):
@@ -216,15 +194,7 @@ class TestSortDirection:
 
 
 class TestFormulaTierGate:
-    """`tier` selects which evaluator a formula gets, and they differ.
-
-    Found while writing the grouping test above: `Formula(..., tier=1)` with a
-    bare string constant yields "Unsupported expression", while the SAME
-    expression at tier 2 evaluates. Tier 1 is a restricted subset — `file.*`
-    references work, arbitrary constants do not. Nothing asserted the boundary
-    in either direction, so a mutated tier comparison could route every formula
-    to the permissive evaluator and no test would notice.
-    """
+    """`tier` selects the formula evaluator; tier 1 rejects bare constants tier 2 accepts."""
 
     def _run(self, idx, expr: str, tier: int):
         base = _base(

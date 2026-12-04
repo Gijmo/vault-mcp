@@ -5,39 +5,6 @@
 # fleet:ci-config-current reds a copy that differs from the embedded ruleset.
 # Regenerate it, never edit it: go run git.notusmi.com/rob/foundry-tools/cmd/rulesets@main emit .
 
-# THE FLEET'S RUFF RULESET — the one the gate enforces on every python file
-# in every repository, read by foundry-tools' python:ruff-check and
-# python:ruff-format atoms at /rulesets/ruff.toml via --config,
-# which makes ruff ignore whatever pyproject.toml or ruff.toml the repository
-# carries.
-#
-# WHY HERE. Rob, 2026-09-11: a repo has no say in anything that runs. The
-# ruleset is a firewall against sessions justifying their own exceptions
-# (Rob, 2026-08-16, turn 158: "the draconic ruff rules I have elected to
-# enforce are part of my firewall against that"), and a firewall the repo
-# authors is not one. Until this file existed the gate ran `ruff check .` and
-# read the repository's own config — measured 2026-09-11: 43 of 50 repos
-# carried the template's ruleset byte for byte, seven had drifted (a looser
-# ignore list, a wider per-file-ignores, an exclude of generated files), and
-# three carried no [tool.ruff] at all and were linted at ruff's defaults.
-#
-# WHAT IT IS. The ruleset the four repo templates have poured since they
-# existed (python-repo-template pyproject.toml.jinja [tool.ruff], and the
-# ruff.toml the go/rust/frontend templates pour for their embedded python),
-# which are one ruleset in two files. The two differed in exactly one value,
-# line-length (80 for a python star, 100 for python embedded in another lane),
-# until Rob ruled one width for the whole fleet on 2026-10-24: 100, chosen by
-# fewest edits. The atom also passes it as --line-length
-# (checks.RuffLineLength); everything else is identical here.
-#
-# THE TEMPLATES STILL POUR THEIR COPIES so a local editor reads the same
-# rules; the copies are mirrors and this is the original. A repo's copy that
-# differs from this changes nothing in the gate.
-#
-# CHANGING A RULE HERE changes it for the whole fleet on the next foundry-tools
-# publish — the file is //go:embed'd into the binary the door calls, and the
-# atom renders it into the container at /rulesets/ruff.toml. That is the point.
-
 # THE FLEET'S PYTHON IS 3.14 (mypy.ini beside this file says the same). The
 # first cut carried py311 from the go template's embedded-python copy, and
 # under py311 ruff refuses PEP 758's unparenthesized `except A, B:` and reads
@@ -52,14 +19,6 @@ line-length = 100
 # outright — extract_units@141-185 became @141-189 and _render_signature.one
 # vanished. Measured 2026-09-25: the reformat reds
 # internal/analyzers, and the same tree passes untouched.
-#
-# The convention is not invented here. The go tool has always ignored
-# testdata/, and `vendor` is excluded a line below for the same reason: neither
-# is ours to restyle. A bare name matches a directory at any depth, which is
-# what these trees need — narcissus keeps its under tests/golden/analyzers/.
-#
-# Measured across every repo the gate grades: narcissus 5 -> 0, nereus 3 -> 0,
-# and no other repo's count moves at all.
 extend-exclude = ["testdata", ".claude", ".specify", ".furnace", "vendor", "node_modules"]
 
 [lint]
@@ -74,6 +33,9 @@ ignore = [
     "PLW0603", "TRY300", "TRY301", "ARG002",
     "PERF401", "PERF403", "A002", "EXE",
 ]
+
+[lint.pycodestyle]
+max-doc-length = 100
 
 [lint.flake8-copyright]
 notice-rgx = '(?i)SPDX-FileCopyrightText:.*\d{4}'
@@ -94,16 +56,6 @@ runtime-evaluated-base-classes = [
 # (`*_test.py` is NOT a test class here: no fleet python repo names a test
 # that way, measured 2026-09-11, and stop-justifications counts an entry that
 # silences nothing as a suppression — correctly.)
-#
-# THE SCRIPT CLASS IS ANCHORED AT THE ROOT AND SHOULD NOT BE, and 2026-09-25
-# is when that started to matter. `"scripts/**/*.py"` matches a scripts/ at the
-# repository root only; foundry-tools' own probe scripts live at
-# internal/checks/scripts/ and were graded as a package, three INP001s against
-# files the class above already rules exempt. The test class had the same shape
-# and already carries the fix — "tests/**" is paired with "**/test_*.py" — so
-# these are paired the same way rather than left to be rediscovered one nested
-# directory at a time. It widens no decision: the exemption is the same one,
-# reaching the same class of file, wherever the repository keeps it.
 [lint.per-file-ignores]
 "tests/**" = ["S101", "ANN", "D", "E402", "PLW1510", "INP001"]
 "**/test_*.py" = ["S101", "ANN", "D", "E402", "PLW1510", "INP001"]
@@ -120,23 +72,6 @@ runtime-evaluated-base-classes = [
 # A HOOK DIRECTORY IS NOT A PACKAGE, which is the same fact about layout
 # every glob above it states, and it is a harder fact here than anywhere else
 # on the list: these hooks CANNOT be made packages.
-#
-# Each hook file shares its basename with its directory
-# (git_guard/git_guard.py, and 13 more in foundry-stocks). That suite's
-# hooks/conftest.py puts every hook dir on sys.path and each test imports its
-# hook bare — `import git_guard`. An __init__.py would bind the PACKAGE to
-# that name before the test's own import ran, so the import would resolve to
-# the empty __init__ rather than the hook. Obeying INP001 here breaks 234
-# passing tests.
-#
-# INP001 AND NOTHING ELSE, deliberately. stop-justifications rules an entry
-# the KNOWN IDIOM only when INP001 is its every rule, and "any other rule in
-# the same entry takes it out of the idiom" — correctly, because a layout fact
-# and a claim that a tool is wrong are different claims and only one of them
-# is free. The first cut of this entry bundled S603, S310 and S608 in and the
-# commit stage refused it, by name, as a CONFIG-level suppression. It was
-# right to: those three are a real suppression and belong behind a real grant,
-# not smuggled in beside a fact.
 "hooks/**/*.py" = ["INP001"]
 "**/hooks/**/*.py" = ["INP001"]
 "probe/**/*.py" = ["INP001"]

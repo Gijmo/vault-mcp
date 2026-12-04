@@ -2,34 +2,13 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Dissolve and dissolve-sweep — the vault-carve write verbs.
-
-Split out of server.py under vault-mcp#5294. A REGISTRATION MODULE.
-"""
+"""Dissolve and dissolve-sweep — the vault-carve write verbs."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-# IMPORTED AS A MODULE, NOT AS NAMES — deliberately.
-#
-# `from vault_mcp.server import server.HADES_URL` binds the VALUE at import time, so a
-# test doing `monkeypatch.setattr(server, "server.HADES_URL", ...)` would patch a name
-# this module never reads again. That is not hypothetical: it broke three
-# test_carve_materialize tests the moment _read_dissolved_row moved out of
-# server.py, and it fails as a confusing runtime error ("phdb unreachable")
-# rather than as an import error.
-#
-# Qualifying every server-owned name keeps the indirection the tests rely on and
-# makes the coupling visible at each use site.
 from vault_mcp import server
-
-# `mcp` IS imported directly, unlike everything else above. It is a singleton
-# built once at server import and never rebound, so there is nothing for a test
-# to patch — and qualifying it as `server.mcp` costs real type safety: mypy
-# cannot resolve an attribute on a module that is still mid-import, so every
-# decorated verb became "Cannot determine type of mcp" plus "Untyped decorator
-# makes function untyped". 99 errors, entirely from that one indirection.
 from vault_mcp.phdb_client import _phdb_post
 from vault_mcp.server import mcp
 
@@ -47,26 +26,7 @@ def dissolve(
     declared_by: str = "code",
     repo: str = "vault",
 ) -> dict[str, Any]:
-    """Dissolve a vault note into phdb and remove the original (VDV F3).
-
-    Writes the note's full prose verbatim to phdb's documents table (and, for a
-    ``note_type: Plan``, its metadata to plans) over HTTP, declares a dissolution
-    wave, then deletes the vault file — ordering is write -> verify -> declare ->
-    delete, so a failure never deletes the file and a re-run is idempotent (phdb
-    dedups on content). The body is passed through verbatim (no fence-extraction).
-
-    Args:
-        path: Vault-relative path to the note (e.g. 'System/Plans/Foo.md').
-        plan_slug: The dissolution wave's driving plan identifier.
-        rationale: Why this content is dissolved (recorded on the wave).
-        declared_by: 'code' / 'cowork' / 'backfill'.
-        repo: Registry repo scope (default 'vault').
-
-    Returns:
-        {"ok": True, "written": [...], "dissolution_id", "deleted": True}, or a
-        structured error naming the failing stage (the file is left in place).
-
-    """
+    """Dissolve a vault note into phdb and remove the original (VDV F3)."""
     from vault_mcp.lifecycle_verbs import dissolve_note
 
     abs_path = (server.VAULT_PATH / path).resolve()
@@ -90,8 +50,6 @@ def dissolve(
         declared_by=declared_by,
         repo=repo,
     )
-    # Commit the deletion through the single writer (the file is already gone, so
-    # skip the disk-landing poll); attach the sha for the checkpoint handshake.
     if res.get("ok"):
         committer = server._get_committer()
         committer.begin_write()
@@ -120,27 +78,7 @@ def dissolve_sweep(
     limit: int | None = None,
     confirm: str = "",
 ) -> dict[str, Any]:
-    """Bulk-carve the vault into Calliope under the scope policy (C6).
-
-    Takes the one-note ``dissolve`` (write -> verify -> delete, idempotent,
-    fail-safe) to a whole-vault sweep gated by a scope policy — governance /
-    System stays; the named prose/records/entities pillars dissolve.
-
-    **DRY-RUN by default.** A dry run classifies every ``.md`` and reports what
-    *would* dissolve, touching nothing. A LIVE sweep (``dry_run=False``) is
-    DESTRUCTIVE — it deletes each dissolvable file after a verified Calliope
-    write — and additionally requires ``confirm="DISSOLVE"``.
-
-    Pre-flight refuses the sweep when ``server.HADES_URL`` is unset (the documented
-    trap: the dissolve leg would fall back to the retired phdb
-    ``/write/document`` and halt). The scope policy is CONFIG
-    (``carve_policy.DEFAULT_SCOPE_POLICY``); the exact pillar cut and the
-    Obsidian vestigial-vs-retired end-state are OPEN Rob-decisions, surfaced in
-    the report's ``open_decisions``. ``limit`` caps acted-on files (bounded
-    live batches).
-
-    Returns the structured :class:`~vault_mcp.carve.CarveReport`.
-    """
+    """Bulk-carve the vault into Calliope under the scope policy (C6)."""
     from vault_mcp.carve import bulk_carve, carve_preflight
     from vault_mcp.carve_policy import DEFAULT_SCOPE_POLICY
 
@@ -166,10 +104,6 @@ def dissolve_sweep(
         }
 
     def _dissolve_one(rel_path: str) -> dict[str, Any]:
-        # cast, not a bare return: `dissolve` is @mcp.tool()-decorated, and
-        # FastMCP's decorator is untyped, so mypy sees its result as Any. The
-        # verb's own signature declares dict[str, Any]; this restates that at
-        # the one call site where the decorator erases it.
         result: dict[str, Any] = dissolve(
             path=rel_path,
             plan_slug="vault-carve",

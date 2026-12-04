@@ -1,17 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Rob Fischer
-#
 # SPDX-License-Identifier: Apache-2.0
 
-"""Local smoke-test CLI for vault-mcp tools.
-
-Usage:
-    vault-mcp-cli--tool find_notes_by_frontmatter --json '{"filters": {"note_type": "handoff"}}'
-    vault-mcp-cli--tool read_note --json '{"stem_or_path": "AGENTS"}'
-    vault-mcp-cli--tool reindex
-    vault-mcp-cli--tool recent_edits --json '{"since": "2026-05-01"}'
-    vault-mcp-cli--tool find_by_filename --json '{"pattern": "2026-05-*"}'
-"""
+"""Local smoke-test CLI for vault-mcp tools."""
 
 from __future__ import annotations
 
@@ -27,9 +18,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from typing import Any
 
-# Sourced from vault_mcp.verbs_query since vault-mcp#5294 moved the read-side
-# verbs out of server.py. Importing verbs_query here is also what registers
-# them if the CLI is the entry point rather than the server.
 TOOLS: dict[str, Callable[..., Any]] = {
     "find_notes_by_frontmatter": _query.find_notes_by_frontmatter,
     "find_by_filename": _query.find_by_filename,
@@ -43,13 +31,6 @@ TOOLS: dict[str, Callable[..., Any]] = {
     "vault_stats": _query.vault_stats,
 }
 
-# REST tools (Phases 6-7) — only present when REST is enabled.
-#
-# Sourced from vault_mcp.verbs_rest since vault-mcp#5294 moved them out of
-# server.py. The `if not REST_DISABLE` guard is unchanged and still necessary:
-# with the lane disabled those names are never defined, in that module or any
-# other. Type-checkers caught this move — pytest did not, because no test
-# imports the CLI.
 if not _srv.REST_DISABLE:
     from vault_mcp import verbs_rest as _rest
 

@@ -2,13 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Unit tests for vault_mcp.gate — the Convention Gate write API.
-
-Covers Convention Gate (#53): note creation (frontmatter generation, routing,
-write, success contract), write validation & rejection, and write-protection
-enforcement. The Obsidian writer is mocked (Constitution III: never a live
-instance).
-"""
+"""Unit tests for vault_mcp.gate — the Convention Gate write API."""
 
 from __future__ import annotations
 
@@ -59,7 +53,7 @@ class TestCreateNote:
         )
         for required in ("title", "created", "author_type", "author_level"):
             assert required in result.frontmatter
-        assert "provenance" not in result.frontmatter  # retired single-axis key
+        assert "provenance" not in result.frontmatter
         assert result.frontmatter["title"] == "My Idea"
         assert len(writer.calls) == 1
 
@@ -123,7 +117,7 @@ class TestValidation:
                 created="2026-05-30",
             )
         assert "topic/nope" in str(exc.value)
-        assert len(writer.calls) == 0  # no file written
+        assert len(writer.calls) == 0
 
     def test_unknown_tag_suggests_nearest(self):
         gate, _ = _gate()
@@ -250,7 +244,6 @@ class TestTypeEnforcement:
 
     def test_unknown_type_passes_through(self):
         gate, _ = _gate()
-        # note_type with no TypeConfig carries no per-type rules
         result = gate.create_note(
             title="X",
             note_type="note",
@@ -282,7 +275,7 @@ class TestPillarAutoStamp:
             created="2026-05-30",
         )
         assert result.frontmatter["nn_color"] == "#000000"
-        assert result.frontmatter["nn_icon"] == "book"  # untouched default still stamped
+        assert result.frontmatter["nn_icon"] == "book"
 
 
 class TestFrontmatterStamping:
@@ -583,7 +576,6 @@ class TestLinkValidation:
 
     def test_missing_isbasedon_warns_in_records(self):
         gate, vault = _gate()
-        # update path (Records create is protected) to exercise the advisory
         vault.store["Records/r.md"] = (
             "---\ntitle: r\nauthor_type: human\nauthor_level: human\nup: '[[Records]]'\n---\n\nb\n"
         )
@@ -623,7 +615,7 @@ class TestTagEnhancements:
             created="2026-05-30",
         )
         assert any("todo" in w for w in result.warnings)
-        assert len(vault.calls) == 1  # write still happened
+        assert len(vault.calls) == 1
 
     def test_reserved_tag_no_warn_for_human(self):
         gate, _ = _gate()
@@ -662,7 +654,7 @@ class TestTagEnhancements:
         content = vault.store[result.path]
         assert "#activity/processed" in content
         assert "\\#activity/processed" not in content
-        assert "x.com#frag" in content  # URL fragment not escaped
+        assert "x.com#frag" in content
 
     def test_no_escaping_outside_imported_dirs(self):
         gate, vault = _gate()
@@ -750,8 +742,8 @@ class TestDeprecatedKeyMigration:
             created="2026-05-30",
         )
         fm = result.frontmatter
-        assert fm["identifier"] == "abc-123"  # id -> identifier (before autogen)
-        assert fm["datePublished"] == "2020-01-01"  # published -> datePublished
+        assert fm["identifier"] == "abc-123"
+        assert fm["datePublished"] == "2020-01-01"
         assert "id" not in fm
         assert "published" not in fm
 
@@ -771,7 +763,7 @@ class TestDeprecatedKeyMigration:
         fm = result.frontmatter
         assert "sub_type" not in fm
         assert "legacy_type" not in fm
-        assert fm["project"] == "keepme"  # project is NOT deprecated
+        assert fm["project"] == "keepme"
 
     def test_migration_on_update(self):
         gate, vault = _gate()
@@ -806,7 +798,7 @@ class TestProvenanceThreeProperty:
             note_type="note",
             pillar="Knowledge",
             actor=Actor.HUMAN,
-            ai_model="claude-opus-4-8",  # ignored for a human write
+            ai_model="claude-opus-4-8",
             created="2026-05-30",
         )
         assert "ai_model" not in result.frontmatter
@@ -838,20 +830,19 @@ class TestProvenanceThreeProperty:
 
     def test_legacy_provenance_note_migrated_on_update(self):
         gate, vault = _gate()
-        # a note that predates the 3-property model carries only `provenance:`
         vault.store["Knowledge/Notes/old.md"] = "---\ntitle: old\nprovenance: human\n---\n\nbody\n"
         result = gate.update_note(
             "Knowledge/Notes/old.md",
             fields={"status": "Active"},
             actor=Actor.AGENT,
         )
-        assert "provenance" not in result.frontmatter  # legacy key retired
-        assert result.frontmatter["author_level"] == "ai-assisted"  # human + agent edit
-        assert result.frontmatter["author_type"] == "ai"  # no-downgrade
+        assert "provenance" not in result.frontmatter
+        assert result.frontmatter["author_level"] == "ai-assisted"
+        assert result.frontmatter["author_type"] == "ai"
 
 
 class TestStaleAuthorTypeSelfHeal:
-    """obsidian-vault#1021 — a stale pre-enum author_type must not block update."""
+    """A stale pre-enum author_type does not block update."""
 
     def _seed_stale(self, vault, value):
         vault.store["Knowledge/Notes/stale.md"] = (
@@ -866,7 +857,6 @@ class TestStaleAuthorTypeSelfHeal:
             fields={"status": "Active"},
             actor=Actor.AGENT,
         )
-        # Pre-fix this raised ProvenanceError before the lint stage ran.
         assert result.frontmatter["author_type"] == "ai"
         assert result.frontmatter["status"] == "Active"
 
@@ -898,7 +888,6 @@ class TestStaleAuthorTypeSelfHeal:
             fields={"status": "Active"},
             actor=Actor.AGENT,
         )
-        # An off-map value re-derives from author_level rather than blocking.
         assert result.frontmatter["author_type"] in {"human", "ai", "external"}
         assert any("totally-bogus" in w for w in result.warnings)
 
@@ -920,7 +909,6 @@ class TestProtection:
         gate, _ = _gate()
         with pytest.raises(ProtectionError):
             gate.check_protection("Atlas", Actor.AGENT, WriteMode.CREATE)
-        # compute mode is permitted
         gate.check_protection("Atlas", Actor.AGENT, WriteMode.COMPUTE)
 
     def test_voice_only_rejects_agent_allows_human(self):
@@ -930,25 +918,11 @@ class TestProtection:
         gate.check_protection("Outputs/Tao", Actor.HUMAN, WriteMode.CREATE)
 
     def test_unprotected_directory_passes(self):
-        """An unprotected directory must not raise — assert that explicitly.
-
-        `check_protection` signals refusal by raising and acceptance by
-        returning None, so "no exception" IS the result. Stating it as an
-        assertion rather than leaving the call bare keeps the test legible and
-        keeps it out of forge-testkit's assertion-free lint, which flagged this
-        body as indistinguishable from a stub that forgot to check anything.
-        """
+        """An unprotected directory must not raise — assert that explicitly."""
         gate, _ = _gate()
-        # forge-testkit: assert-exempt: check_protection signals refusal by
-        # RAISING and acceptance by returning None, so "did not raise" is the
-        # entire result. It is annotated -> None, so asserting on its return is
-        # itself a mypy func-returns-value error; the pragma is the honest form.
-        gate.check_protection("Knowledge/Notes", Actor.AGENT, WriteMode.CREATE)
+        assert gate.check_protection("Knowledge/Notes", Actor.AGENT, WriteMode.CREATE) is None
 
     def test_exempt_carveout_beats_broader_rule(self):
-        # Atlas/Audits carries `exempt` ordered before Atlas's compute-only:
-        # first-match precedence lifts the broader rule for the subtree while
-        # the rest of Atlas stays compute-only.
         gate, _ = _gate()
         gate.check_protection("Atlas/Audits", Actor.AGENT, WriteMode.CREATE)
         gate.check_protection("Atlas/Audits/sub", Actor.AGENT, WriteMode.CREATE)
@@ -975,13 +949,12 @@ class TestUpdateNote:
         path = self._seed(gate, vault)
         result = gate.update_note(path, fields={"status": "Completed"})
         assert result.frontmatter["status"] == "Completed"
-        assert result.frontmatter["title"] == "Idea"  # untouched field preserved
-        assert "Original body." in vault.store[path]  # body preserved
+        assert result.frontmatter["title"] == "Idea"
+        assert "Original body." in vault.store[path]
 
     def test_metadata_update_on_records_allowed(self):
         gate, vault = _gate()
         vault.store["Records/r.md"] = "---\ntitle: r\nprovenance: human\n---\n\nbody\n"
-        # metadata-only (no body) update is permitted on a body-immutable dir
         gate.update_note("Records/r.md", fields={"status": "Active"})
         assert "status: Active" in vault.store["Records/r.md"]
 
@@ -993,7 +966,7 @@ class TestUpdateNote:
 
     def test_human_edit_transitions_ai_assisted_to_human_edited(self):
         gate, vault = _gate()
-        path = self._seed(gate, vault)  # created by agent -> ai-assisted
+        path = self._seed(gate, vault)
         result = gate.update_note(path, fields={"status": "Completed"}, actor=Actor.HUMAN)
         assert result.provenance is Provenance.HUMAN_EDITED
 
@@ -1012,9 +985,9 @@ class TestSchemaDrivenFrontmatter:
             created="2026-05-30",
         )
         fm = result.frontmatter
-        assert fm["name"] == "My Note"  # label_field, not "title"
+        assert fm["name"] == "My Note"
         assert fm["created"] == "2026-05-30"
-        assert fm["updated"] == "2026-05-30"  # auto-stamped on create
+        assert fm["updated"] == "2026-05-30"
         assert "title" not in fm
 
     def test_update_restamps_updated(self):
@@ -1028,7 +1001,7 @@ class TestSchemaDrivenFrontmatter:
         result = gate.update_note(path, fields={"status": "Active"}, actor=Actor.HUMAN)
         assert result.frontmatter["name"] == "My Note"
         assert result.frontmatter["status"] == "Active"
-        assert "updated" in result.frontmatter  # re-stamped
+        assert "updated" in result.frontmatter
 
 
 class TestObservability:
@@ -1057,7 +1030,6 @@ class TestObservability:
             pillar="Knowledge",
             created="2026-05-30",
         )
-        # write still succeeded despite the sink raising
         assert len(vault.calls) == 1
         assert result.path == "Knowledge/Notes/X.md"
 
@@ -1160,7 +1132,7 @@ class TestDelete:
         vault.store["Outputs/Tao/t.md"] = "---\ntitle: t\n---\n\nbody\n"
         with pytest.raises(ProtectionError):
             gate.delete("Outputs/Tao/t.md", actor=Actor.AGENT)
-        assert "Outputs/Tao/t.md" in vault.store  # not trashed
+        assert "Outputs/Tao/t.md" in vault.store
 
     def test_delete_allowed_on_voice_only_for_human(self):
         gate, vault = _gate()
@@ -1224,11 +1196,6 @@ class TestMoveNote:
         src = self._seed(gate, vault)
         with pytest.raises(ProtectionError):
             gate.move_note(src, "Artifacts/Movable.md")
-
-
-# ---------------------------------------------------------------------------
-# move_note truth (styx absent-truth-scene / absent-wire-crater)
-# ---------------------------------------------------------------------------
 
 
 class _LossyVault(FakeVault):
@@ -1326,9 +1293,6 @@ class TestMoveFrontmatterPreserved:
             assert fm["modifications"] == ["first change", "second change"]
 
     def test_pillar_left_alone_on_move(self):
-        # The schema routes (note_type, pillar) -> directory only; a destination
-        # directory is not a pillar signal (arbitrary project folders exist), so
-        # move does not restamp pillar.
         gate, vault, path = self._written()
         gate.move_note(path, "Projects/APA Guide.md")
         assert parse_frontmatter(vault.store["Projects/APA Guide.md"])["pillar"] == "Knowledge"

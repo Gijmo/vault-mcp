@@ -2,13 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Unit tests for vault_mcp.lint — the standalone Convention Linter.
-
-Covers the Linter Core epic: collect-all findings (not first-raise), the
-structured Finding shape, delta-aware severity (the un-stick-the-edit bug fix),
-target-state evaluation for repair callers, and Gate integration proving an
-edit to a note with a pre-existing invalid value is no longer blocked.
-"""
+"""Unit tests for vault_mcp.lint — the standalone Convention Linter."""
 
 from __future__ import annotations
 
@@ -69,7 +63,6 @@ class TestCollectAll:
         assert res.findings == []
 
     def test_multiple_faults_collected_in_one_pass(self):
-        # bad tag + off-vocabulary status + bare placeholder body = 3 errors
         c = _candidate(
             tags=["topic/nope"],
             frontmatter=_fm(status="bogus"),
@@ -79,7 +72,7 @@ class TestCollectAll:
         assert not res.ok
         codes = {f.code for f in res.errors}
         assert {Code.TAG, Code.FIELD, Code.BODY} <= codes
-        assert len(res.errors) >= 3  # collect-all, not first-raise
+        assert len(res.errors) >= 3
 
     def test_finding_carries_field_and_serializes(self):
         res = _linter().lint(_candidate(tags=["topic/nope"]))
@@ -94,8 +87,6 @@ class TestCollectAll:
 
 class TestDeltaAwareSeverity:
     def test_untouched_preexisting_fault_is_warning(self):
-        # update touches only 'status'; the note carries a pre-existing bad tag,
-        # so the tag fault is drift -> WARNING, and the result does not block.
         c = _candidate(
             tags=["topic/nope"],
             frontmatter=_fm(status="Active"),
@@ -112,7 +103,6 @@ class TestDeltaAwareSeverity:
         assert any(f.code is Code.TAG and f.severity is Severity.ERROR for f in res.errors)
 
     def test_structural_fault_not_downgraded_on_update(self):
-        # protection is structural (field=None) -> stays ERROR even when untouched
         c = _candidate(directory="Artifacts", touched_fields={"status"})
         res = _linter().lint(c)
         assert not res.ok
@@ -142,8 +132,7 @@ class TestLinkResolution:
 
 
 class TestGateIntegrationBugFix:
-    """The motivating bug: an edit to a note with a pre-existing invalid value
-    must not be blocked by that pre-existing value."""
+    """An edit to a note with a pre-existing invalid value is not blocked."""
 
     def _gate(self) -> tuple[ConventionGate, FakeVault]:
         vault = FakeVault()
@@ -157,7 +146,7 @@ class TestGateIntegrationBugFix:
         )
         result = gate.update_note("Knowledge/Notes/n.md", body="new body")
         assert "new body" in vault.store["Knowledge/Notes/n.md"]
-        assert any("prev" in w for w in result.warnings)  # surfaced, not blocked
+        assert any("prev" in w for w in result.warnings)
 
     def test_new_bad_value_on_update_still_blocks(self):
         gate, vault = self._gate()

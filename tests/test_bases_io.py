@@ -2,28 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Behavioural coverage for Bases serialization and file writing.
-
-Round two of closing the mutation survivors (see test_bases_eval.py's header for
-why). After the first 68 tests took the honest score 66.5% -> 76.1%, bases_io
-was the largest remaining cluster at 64 survivors — because almost nothing here
-had ever been asserted at all.
-
-TWO SHAPES DOMINATE:
-
-  VIEW-PROP PROMOTION (22 survivors). `_serialize_base` splits a view's `extra`
-  in two: keys in the type's allowlist are promoted to TOP-LEVEL view keys, the
-  rest stay nested under "extra". The predicate
-  `(v.type == "cards" and k in _CARD_PROPS) or (v.type == "map" and k in
-  _MAP_PROPS)` appears TWICE — once to select the promoted keys, once negated to
-  select the leftovers — so every mutation of either half survived while nothing
-  asserted where a key landed.
-
-  WRITER ACTIONS (17 survivors). `write_base_to_file` returns a different
-  `action` for each of four paths — created / appended / updated / refused — and
-  the tests only ever checked `written`. Each string, each index bound, and the
-  blank-line separator logic were all unasserted.
-"""
+"""Behavioural tests for Bases serialization and file writing."""
 
 from __future__ import annotations
 
@@ -67,8 +46,7 @@ class TestViewPropPromotion:
         assert "cardSize" not in d.get("extra", {})
 
     def test_cards_does_not_promote_a_map_prop(self):
-        """The `and` binds the TYPE to its own allowlist. A mutant dropping the
-        type check would promote map props onto a cards view."""
+        """Promotes type-allowlisted `extra` keys to top-level view keys."""
         d = _view_dict(ViewConfig(name="V", type="cards", extra={"lat": 1.0}))
         assert "lat" not in d
         assert d["extra"]["lat"] == 1.0
@@ -86,9 +64,7 @@ class TestViewPropPromotion:
         assert d["extra"] == {"mystery": "x"}
 
     def test_the_two_halves_partition_extra_exactly(self):
-        """The promoted set and the leftover set are complements — the property
-        the doubled (and negated) predicate exists to guarantee. Any mutation
-        that makes the two halves disagree drops a key or duplicates one."""
+        """Promoted and leftover extra keys are complementary: none dropped, none duplicated."""
         extra = {"cardSize": 200, "image": "c", "mystery": "x", "lat": 1.0}
         view = ViewConfig(name="V", type="cards", extra=extra)
         d = _view_dict(view)
@@ -128,8 +104,7 @@ class TestFilterNodeSerialization:
         assert d == {"op": "eq", "field": "note.status", "value": "active"}
 
     def test_a_branch_omits_field_and_value(self):
-        """A node with field=None must not emit the key at all — the `is not
-        None` mutants would emit `field: null`."""
+        """A node with field=None emits no key."""
         d = _serialize_filter_node(
             FilterNode(
                 op="and",
@@ -181,8 +156,7 @@ class TestWriterActions:
         assert "```base" in body
 
     def test_appending_leaves_a_blank_line_between_prose_and_block(self, tmp_path):
-        """The separator logic: prose not ending in a blank line gets one, so
-        the fence is not glued to the previous paragraph."""
+        """Prose without a trailing blank line gets one before the fence."""
         target = tmp_path / "prose.md"
         target.write_text("# Heading\n", encoding="utf-8")
         write_base_to_file(target, {"filters": None})
@@ -211,7 +185,6 @@ class TestWriterActions:
         result = write_base_to_file(target, {"filters": None}, base_index=1)
         assert result["action"] == "updated"
         assert result["base_index"] == 1
-        # the FIRST block is untouched
         assert "a: 1" in target.read_text(encoding="utf-8")
 
     @pytest.mark.parametrize("bad", [-1, 2, 99])
@@ -225,8 +198,7 @@ class TestWriterActions:
         assert result["available"] == 2
 
     def test_the_last_valid_index_is_accepted(self, tmp_path):
-        """The boundary itself: index 1 of 2 must WORK. A `>` mutated to `>=`
-        on the upper bound would refuse it."""
+        """Index 1 of 2 is a valid upper bound and is written."""
         target = tmp_path / "two.md"
         target.write_text("```base\na: 1\n```\n\n```base\nb: 2\n```\n", encoding="utf-8")
         assert write_base_to_file(target, {"filters": None}, base_index=1)["written"] is True

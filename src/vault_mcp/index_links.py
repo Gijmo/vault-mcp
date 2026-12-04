@@ -1,16 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Rob Fischer
-#
 # SPDX-License-Identifier: Apache-2.0
 
-"""The index's LINK-GRAPH collaborator — backlinks, outbound links, orphans, dangling refs.
-
-Extracted from VaultIndex under vault-mcp#5294 (index.py was 845 LOC over a 600
-block). DELEGATION, not inheritance: VaultIndex holds one of these and forwards,
-so a reader looking for `read_note` finds IndexQueries by name.
-
-Reads index state — `_content`, `_by_name`, `_mtime`, `_inbound`, `_outbound`,
-`vault` — through the back-reference, keeping it single-sourced on the index.
-"""
+"""The index's LINK-GRAPH collaborator — backlinks, outbound links, orphans, dangling refs."""
 
 from __future__ import annotations
 
@@ -20,8 +11,6 @@ from typing import TYPE_CHECKING, Any
 from vault_mcp.index import IMAGE_EMBED_RE
 from vault_mcp.parsers import strip_frontmatter
 
-# Own logger: ruff's BLE001 only permits a log-and-degrade blind except where it
-# can see `log` is a logger, which an imported one hides.
 log = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
@@ -100,10 +89,7 @@ class IndexLinkGraph:
         scope: str | None = None,
         exempt_prefixes: list[str] | None = None,
     ) -> list[dict[str, Any]]:
-        """Files with no inbound links and no `up:` frontmatter.
-
-        Honors folder-prefix exemptions from audit-ignores.md.
-        """
+        """Files with no inbound links and no `up:` frontmatter."""
         self._index._ensure_fresh()
         results = []
         for path, fm, rel in self._index._content:

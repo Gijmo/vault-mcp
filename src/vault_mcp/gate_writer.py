@@ -1,19 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Rob Fischer
-#
 # SPDX-License-Identifier: Apache-2.0
 
-"""The Gate's WRITE collaborator — create, update, delete and move a note.
-
-Extracted from ConventionGate under vault-mcp#5294 (gate.py was 1173 LOC over a
-600 block). DELEGATION, not inheritance: ConventionGate holds one of these and
-forwards to it, so the collaborator is a name a reader can find rather than a
-position in an MRO.
-
-It takes the gate itself and reads `self._gate._io`, `._schema`, `._linter`,
-`._diff_sink` and the sibling collaborators through it. That back-reference is
-the explicit cost of the pattern — the state stays single-sourced on the gate
-rather than being copied into each collaborator, where it could drift.
-"""
+"""The Gate's WRITE collaborator — create, update, delete and move a note."""
 
 from __future__ import annotations
 
@@ -45,19 +33,8 @@ from vault_mcp.provenance import (
     transition_author_type,
 )
 
-# Own logger, not the gate's. Beyond correct provenance in the log record,
-# ruff's BLE001 permits a blind except whose body calls log.exception — but only
-# when it can SEE that `log` is a logger, which an imported one hides.
 log = logging.getLogger(__name__)
 
-# A note that vanished (KeyError from a fake IO's dict), went missing on disk
-# (OSError), or fails the Gate's own read contract (ObsidianIOError) means
-# "not found" for both a link-resolution probe and a filename-collision scan.
-# Named rather than an inline `except (A, B, C):` so ruff format has nothing
-# to renormalize between this repo's py314 ceiling and the fleet gate's py311
-# floor — PEP 758 makes the parenthesized and bare spellings interchangeable
-# on 3.14, and the formatter picks one per target-version, which disagreed
-# with itself across the two configs this repo is linted under.
 _NOTE_READ_ERRORS = (KeyError, OSError, ObsidianIOError)
 
 if TYPE_CHECKING:
@@ -72,11 +49,7 @@ class GateWriter:
         self._gate = gate
 
     def _write(self, path: str, content: str, *, created: bool) -> None:
-        """Issue the one disk write — the single chokepoint every write path converges on.
-
-        create_note, update_note, write_note, and the materialize/compute path
-        all converge here, so there is exactly one place a note reaches disk.
-        """
+        """Issue the one disk write — the single chokepoint every write path converges on."""
         if created:
             self._gate._io.create_note(path, content)
         else:
@@ -91,15 +64,7 @@ class GateWriter:
         return True
 
     def _atom_filename(self, created: str, note_type: str, directory: str) -> str:
-        """Dated atom slug YYYY-MM-DD-{type}.{seq}; seq probes for the next free name.
-
-        ObsidianIOError is load-bearing in the except, not defensive breadth:
-        it is what BOTH real NoteIO implementations raise for a missing note,
-        and "missing" is the answer this probe is looking for. Without it every
-        atom write failed in production while the suite stayed green, because
-        the only NoteIOs the tests ever used were dict fakes raising KeyError
-        (vault-mcp#5258). The two sibling call sites already caught all three.
-        """
+        """Dated atom slug YYYY-MM-DD-{type}.{seq}; seq probes for the next free name."""
         base = f"{created}-{note_type}"
         seq = 0
         while True:
@@ -126,14 +91,7 @@ class GateWriter:
         author_type: str | None = None,
         ai_model: str | None = None,
     ) -> WriteResult:
-        """Create a compliant note and write it through the Obsidian writer.
-
-        Validates inputs and enforces protection *before* any write; on any
-        rejection no file is created. Governance fields (provenance, created)
-        are stamped by the Gate, never trusted from the caller. ``directory``
-        overrides schema routing (used by the compute path to target a
-        compute-only directory); ``extra_fields`` adds extra frontmatter.
-        """
+        """Create a compliant note and write it through the Obsidian writer."""
         tags = tags or []
         if title.strip() == "":
             raise FieldError("title is required and must be non-empty")
@@ -170,8 +128,6 @@ class GateWriter:
         else:
             filename = title
 
-        # One validation pass through the shared linter; reconstruct the legacy
-        # exception for the first blocking finding (back-compat).
         candidate = LintCandidate(
             frontmatter=frontmatter,
             body=body,
@@ -182,10 +138,10 @@ class GateWriter:
             actor=actor,
             mode=mode,
             touches_body=True,
-            touched_fields=None,  # create: every fault is an error
+            touched_fields=None,
         )
         if candidate.mode is WriteMode.COMPUTE and not self._gate._lint_on_compute:
-            lint_result = LintResult()  # trusted DB source: lint disabled by flag
+            lint_result = LintResult()
         else:
             lint_result = self._gate._linter.lint(candidate)
             self._gate._frontmatter._raise_first_error(lint_result)
@@ -215,12 +171,7 @@ class GateWriter:
         actor: Actor = Actor.AGENT,
         ai_model: str | None = None,
     ) -> WriteResult:
-        """Update an existing note, preserving untouched content and lineage.
-
-        Only the requested fields change; provenance advances per the
-        transition rules. A body edit triggers body-protection checks while a
-        metadata-only edit may be permitted on body-immutable directories.
-        """
+        """Update an existing note, preserving untouched content and lineage."""
         touches_body = body is not None
         mode = WriteMode.CREATE if touches_body else WriteMode.METADATA
         directory = path.rsplit("/", 1)[0] if "/" in path else ""
@@ -237,22 +188,14 @@ class GateWriter:
             new_fm["tags"] = tags
             changed.append("tags")
 
-        self._gate._frontmatter._migrate_keys(new_fm)  # clean deprecated/dead keys on every write
+        self._gate._frontmatter._migrate_keys(new_fm)
 
-        # Read current author_level, falling back to the legacy single-axis
-        # `provenance:` key so notes that predate the 3-property model keep working.
         raw_level = current_fm.get("author_level")
         if not (isinstance(raw_level, str) and raw_level):
             raw_level = current_fm.get("provenance")
         current_level = (
             parse(raw_level) if isinstance(raw_level, str) and raw_level else Provenance.HUMAN
         )
-        # Resolve the current author_type, self-healing a stale value rather
-        # than hard-blocking the update (obsidian-vault#1021). A pre-tightening
-        # value (e.g. `ai-generated`) is first run through the schema repair
-        # map; anything still off-category is re-derived from author_level. The
-        # repair surfaces as a warning, never a rejection — so an unrelated edit
-        # is no longer wedged by a note's legacy author_type.
         raw_at = current_fm.get("author_type")
         provenance_warnings: list[str] = []
         if isinstance(raw_at, str) and raw_at:
@@ -269,9 +212,6 @@ class GateWriter:
         else:
             current_at = author_type_for(current_level)
 
-        # Provenance-based body protection (FR-29): an AI agent may not rewrite the
-        # body of human/external-authored content (metadata edits stay OK). Exception:
-        # Outputs/ Articles (@type=Article) remain AI-body-mutable.
         if (
             touches_body
             and actor is Actor.AGENT
@@ -295,11 +235,8 @@ class GateWriter:
         new_fm["author_level"] = new_level.value
         new_fm["author_type"] = new_at.value
         if "provenance" in new_fm:
-            del new_fm["provenance"]  # retire the legacy single-axis key
+            del new_fm["provenance"]
             changed.append("provenance")
-        # Compare against the on-disk values so a self-heal repair (which changes
-        # the stored string even when the resolved enum is otherwise unchanged)
-        # is recorded as a real field change.
         if new_fm.get("author_level") != current_fm.get("author_level"):
             changed.append("author_level")
         if new_fm.get("author_type") != current_fm.get("author_type"):
@@ -333,9 +270,6 @@ class GateWriter:
         if touches_body:
             touched.add("body")
 
-        # Lint the merged target state; faults on fields this write did not
-        # touch are pre-existing drift and surface as warnings, not blocks — so
-        # an unrelated edit is never rejected by a note's existing bad value.
         candidate = LintCandidate(
             frontmatter=new_fm,
             body=new_body,
@@ -383,25 +317,12 @@ class GateWriter:
         directory: str | None = None,
         mode: str = "upsert",
     ) -> WriteResult:
-        """Create-or-update a note by its routed path — the single write surface.
-
-        Resolves the target path from ``title`` + routing (or ``directory``),
-        then dispatches: an existing note is *updated* (merge ``fields``/``body``/
-        ``tags``, advance provenance), a missing one is *created*. The caller need
-        not know which. ``mode`` guards accidental clobber: ``upsert`` (default)
-        does either, ``create`` refuses an existing path, ``update`` refuses a
-        missing one.
-
-        On update, ``body``/``tags``/``fields`` left ``None`` stay untouched (a
-        metadata-only edit); ``note_type``/``pillar`` are fixed at create and
-        ignored on update (re-routing an existing note is not a write).
-        """
+        """Create-or-update a note by its routed path — the single write surface."""
         if mode not in ("upsert", "create", "update"):
             raise FieldError(f"mode must be 'upsert', 'create', or 'update', not {mode!r}")
 
         tc = self._gate._schema.type_config(note_type) if note_type is not None else None
         if tc is not None and tc.atom_slug:
-            # Dated atom slugs are append-only — always a fresh create.
             if mode == "update":
                 raise FieldError("atom-slug types are create-only; mode='update' is invalid")
             return self.create_note(
@@ -455,12 +376,7 @@ class GateWriter:
         )
 
     def delete(self, path: str, *, actor: Actor = Actor.AGENT) -> dict[str, Any]:
-        """Move a note to Obsidian's ``.trash/`` (reversible), if permitted.
-
-        Runs the same write-protection rules as a write — an agent cannot trash a
-        voice-only, compute-only, fully-immutable, or body-immutable note — then
-        delegates to the IO's trash move. No lint (there is no payload).
-        """
+        """Move a note to Obsidian's ``.trash/`` (reversible), if permitted."""
         if not self._note_exists(path):
             raise FieldError(f"{path} does not exist")
         directory = path.rsplit("/", 1)[0] if "/" in path else ""
@@ -476,12 +392,7 @@ class GateWriter:
         *,
         actor: Actor = Actor.AGENT,
     ) -> dict[str, Any]:
-        """Move a note from src to dst, preserving content and frontmatter.
-
-        Checks write-protection on both the source directory (must allow
-        deletion) and the destination directory (must allow creation).
-        Raises FieldError if source doesn't exist or destination already exists.
-        """
+        """Move a note from src to dst, preserving content and frontmatter."""
         if not self._note_exists(src):
             raise FieldError(f"source {src!r} does not exist")
         if self._note_exists(dst):
@@ -494,9 +405,6 @@ class GateWriter:
 
         content = self._gate._io.read_note(src)
         self._write(dst, content, created=True)
-        # Never trust the write's own "ok": read dst back and compare before the
-        # source is trashed. A PUT can be acknowledged yet land nowhere (or land
-        # as something else) -- see styx absent-truth-scene, 2026-09-08.
         try:
             landed = self._gate._io.read_note(dst)
         except _NOTE_READ_ERRORS as exc:
@@ -505,8 +413,6 @@ class GateWriter:
                 f"({exc}); source left in place"
             ) from exc
         if landed != content:
-            # dst was absent before our write (checked above), so what is there
-            # is ours: a partial/mangled copy. Remove it; src is still intact.
             try:
                 self._gate._io.delete_note(dst)
             except _NOTE_READ_ERRORS:

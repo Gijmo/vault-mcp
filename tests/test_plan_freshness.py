@@ -2,12 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Tests for the plan-freshness sweep (F1).
-
-Every test runs over injected callables and a tmp_path vault — no network, no
-live store. The invariant under test throughout is direction: the sweep reads
-the vault and writes the store, and never the reverse.
-"""
+"""Tests for the plan-freshness sweep."""
 
 from __future__ import annotations
 
@@ -81,11 +76,8 @@ def _sweep(
     return report, w
 
 
-# ── User Story 1: the drift report ──────────────────────────────────────────
-
-
 def test_drift_report_flags_stale_plan() -> None:
-    """T004 — a stored hash that differs is `drifted`, with the delta. FR-001/003."""
+    """A stored hash that differs from the vault file is drifted, with the delta."""
     stale_body = "# A plan\n"
     report, _ = _sweep(
         {"p.md": RAW},
@@ -104,7 +96,7 @@ def test_drift_report_flags_stale_plan() -> None:
 
 
 def test_matching_plan_reports_current() -> None:
-    """T005 — equal hashes are `current`. Equality is by hash, not timestamp. FR-002."""
+    """Equal hashes are current; equality is by hash, not timestamp."""
     body = _stripped(RAW)
     report, _ = _sweep(
         {"p.md": RAW},
@@ -123,7 +115,7 @@ def test_matching_plan_reports_current() -> None:
 
 
 def test_plan_absent_from_store_reports_missing() -> None:
-    """T006 — a vault file with no stored copy is `missing`, not `drifted`. FR-008."""
+    """A vault file with no stored copy is missing, not drifted."""
     report, _ = _sweep({"p.md": RAW}, {})
     (rec,) = report.records
     assert rec.state is PlanDriftState.MISSING
@@ -131,7 +123,7 @@ def test_plan_absent_from_store_reports_missing() -> None:
 
 
 def test_stored_copy_without_vault_file_reports_orphaned() -> None:
-    """T007 — a stored copy whose file has vanished is `orphaned`, untouched. FR-008."""
+    """A stored copy whose vault file is gone is orphaned and left untouched."""
     rec = compare_plan(
         "gone.md",
         vault_text=None,
@@ -142,7 +134,7 @@ def test_stored_copy_without_vault_file_reports_orphaned() -> None:
 
 
 def test_report_only_writes_nothing() -> None:
-    """T008 — the default mode performs zero writes. FR-004, G-1."""
+    """The default mode performs no writes."""
     report, writer = _sweep({"p.md": RAW}, {})
     assert writer.calls == []
     assert report.dry_run is True
@@ -158,11 +150,8 @@ def test_full_file_size_reported_alongside_stripped_body() -> None:
     assert rec.vault_file_bytes > rec.vault_bytes
 
 
-# ── User Story 2: the refresh ───────────────────────────────────────────────
-
-
 def test_refresh_writes_new_version_for_drifted_plan() -> None:
-    """T011 — a drifted plan is written, and reports current afterwards. FR-005."""
+    """A drifted plan is written and reports current afterwards."""
     report, writer = _sweep(
         {"p.md": RAW},
         {"p.md": StoredCopy("p.md", raw_hash=body_hash("old"), body_bytes=3)},
@@ -178,12 +167,7 @@ def test_refresh_writes_new_version_for_drifted_plan() -> None:
 
 
 def test_refresh_does_not_populate_missing_plans_by_default() -> None:
-    """A refresh repairs drift; it does not populate the store.
-
-    Measured 2026-08-11: 173 of 175 WBS plans have no stored copy (carve_policy
-    keeps System/ in the vault). A refresh that also populated would push ~10MB
-    of prose into the store as a side effect of a freshness repair.
-    """
+    """A refresh repairs drift; it does not populate the store."""
     report, writer = _sweep({"p.md": RAW}, {}, refresh=True)
     assert writer.calls == []
     assert report.records[0].state is PlanDriftState.MISSING
@@ -191,14 +175,14 @@ def test_refresh_does_not_populate_missing_plans_by_default() -> None:
 
 
 def test_include_missing_populates_explicitly() -> None:
-    """Populating is available, but only as a deliberate opt-in."""
+    """Populating the store is available only as an explicit opt-in."""
     report, writer = _sweep({"p.md": RAW}, {}, refresh=True, include_missing=True)
     assert len(writer.calls) == 1
     assert report.records[0].refreshed is True
 
 
 def test_refresh_skips_current_plan() -> None:
-    """T012 — a current plan is never written, even with refresh=True. FR-006, G-3."""
+    """A current plan is never written, even with refresh=True."""
     body = _stripped(RAW)
     report, writer = _sweep(
         {"p.md": RAW},
@@ -211,7 +195,7 @@ def test_refresh_skips_current_plan() -> None:
 
 
 def test_refresh_never_touches_vault_file(tmp_path: Path) -> None:
-    """T013 — the vault file survives a refresh unmodified. G-2."""
+    """The vault file is unmodified by a refresh."""
     f = tmp_path / "p.md"
     f.write_text(RAW, encoding="utf-8")
     before_bytes = f.read_bytes()
@@ -232,7 +216,7 @@ def test_refresh_never_touches_vault_file(tmp_path: Path) -> None:
 
 
 def test_write_failure_is_per_plan_and_sweep_continues() -> None:
-    """T014 — one plan's write failure does not abort the others. FR-007, G-5."""
+    """One plan's write failure does not abort the others."""
 
     def failing(payload: dict[str, Any]) -> dict[str, Any]:
         if payload["source_path"] == "bad.md":
@@ -280,8 +264,6 @@ def test_vault_read_failure_is_per_plan() -> None:
 def test_store_read_failure_is_per_plan() -> None:
     """A store read that raises becomes an error record, not a crash."""
 
-    # `read_stored(source_path)` — called positionally; this one raises before
-    # it could read the path. The other three doubles in this file DO read it.
     def read_stored(_p: str) -> StoredCopy | None:
         raise RuntimeError("store down")
 
@@ -297,7 +279,7 @@ def test_store_read_failure_is_per_plan() -> None:
 
 
 def test_refresh_is_idempotent() -> None:
-    """T015 — a second refresh run writes nothing. G-4."""
+    """A second refresh run writes nothing."""
     files = {"p.md": RAW}
     stored: dict[str, StoredCopy | None] = {
         "p.md": StoredCopy("p.md", raw_hash=body_hash("old"), body_bytes=3)
@@ -305,7 +287,6 @@ def test_refresh_is_idempotent() -> None:
     writer = _Writer()
 
     def write(payload: dict[str, Any]) -> dict[str, Any]:
-        # Model the store: the write lands and becomes the newest copy.
         body = payload["body_text"]
         stored["p.md"] = StoredCopy("p.md", raw_hash=body_hash(body), body_bytes=len(body.encode()))
         return writer(payload)
@@ -326,11 +307,8 @@ def test_refresh_is_idempotent() -> None:
     assert len(writer.calls) == 1, "second run must be a no-op"
 
 
-# ── User Story 3: the sweep ─────────────────────────────────────────────────
-
-
 def test_sweep_covers_every_plan_once() -> None:
-    """T018 — each plan appears exactly once. SC-001."""
+    """Each plan appears exactly once."""
     files = {f"p{i}.md": RAW for i in range(5)}
     report, _ = _sweep(files, {})
     assert report.scanned == 5
@@ -338,7 +316,7 @@ def test_sweep_covers_every_plan_once() -> None:
 
 
 def test_limit_caps_acted_on_plans() -> None:
-    """T019 — limit bounds the run."""
+    """limit bounds the run."""
     files = {f"p{i}.md": RAW for i in range(5)}
     report, _ = _sweep(files, {}, limit=2)
     assert report.scanned == 2
@@ -388,11 +366,8 @@ def test_report_dict_shape() -> None:
     }
 
 
-# ── F2: the source-modification clock ───────────────────────────────────────
-
-
 def test_file_mtime_iso_is_utc_second_precision(tmp_path: Path) -> None:
-    """FR-004 — timezone-explicit, fixed precision, lexicographically ordered."""
+    """Timestamps are timezone-explicit, fixed precision, and lexicographically ordered."""
     from vault_mcp.plan_freshness import file_mtime_iso
 
     f = tmp_path / "n.md"
@@ -404,7 +379,7 @@ def test_file_mtime_iso_is_utc_second_precision(tmp_path: Path) -> None:
 
 
 def test_file_mtime_iso_returns_none_instead_of_raising() -> None:
-    """FR-007 — a stat failure must never fail a dissolve."""
+    """A stat failure does not fail a dissolve."""
     from vault_mcp.plan_freshness import file_mtime_iso
 
     assert file_mtime_iso("/nonexistent/nope.md") is None
@@ -412,7 +387,7 @@ def test_file_mtime_iso_returns_none_instead_of_raising() -> None:
 
 
 def test_file_mtime_beats_frontmatter_updated() -> None:
-    """FR-002 / SC-004 — the mechanical clock wins over the declared one."""
+    """The mechanical clock takes precedence over the declared one."""
     from vault_mcp.translator import DOC_ENDPOINT, note_to_payloads
 
     fm = {"updated": "2026-07-24", "title": "A plan"}
@@ -422,7 +397,7 @@ def test_file_mtime_beats_frontmatter_updated() -> None:
 
 
 def test_frontmatter_updated_is_the_fallback() -> None:
-    """FR-003 rung 2 — no file time, but a declared one."""
+    """With no file time, the declared time is used."""
     from vault_mcp.translator import DOC_ENDPOINT, note_to_payloads
 
     pls = note_to_payloads({"updated": "2026-07-24"}, BODY, "p.md")
@@ -431,7 +406,7 @@ def test_frontmatter_updated_is_the_fallback() -> None:
 
 
 def test_no_clock_at_all_omits_the_key() -> None:
-    """FR-003 rung 3 — absent means unset, never a fabricated value."""
+    """With neither time present, the value is unset, never fabricated."""
     from vault_mcp.translator import DOC_ENDPOINT, note_to_payloads
 
     pls = note_to_payloads({}, BODY, "p.md")
@@ -452,7 +427,7 @@ def test_omitting_source_mtime_is_backwards_compatible() -> None:
 
 
 def test_backfill_reconciles_current_plan_without_new_version() -> None:
-    """F2 backfill — a current plan is re-sent for provenance only."""
+    """Backfill re-sends a current plan for provenance only."""
     body = _stripped(RAW)
     stored = {"p.md": StoredCopy("p.md", raw_hash=body_hash(body), body_bytes=len(body))}
     w = _Writer()
@@ -478,7 +453,7 @@ def test_backfill_reconciles_current_plan_without_new_version() -> None:
 
 
 def test_refresh_still_never_writes_a_current_plan_when_backfill_is_off() -> None:
-    """G-3 stays literally true — backfill is a separate mode, not a widening."""
+    """Backfill is a separate mode, so refresh never widens to write current plans."""
     body = _stripped(RAW)
     report, writer = _sweep(
         {"p.md": RAW},

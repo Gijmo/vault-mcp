@@ -1,32 +1,12 @@
 # SPDX-FileCopyrightText: 2026 Rob Fischer
-#
 # SPDX-License-Identifier: Apache-2.0
 
-"""Scope policy for the vault carve (C6) — which files dissolve, which stay.
-
-CONFIG, not hardcoded. The exact pillar cut is an **open Rob-decision**: the
-master-plan flags "confirm the exact pillar cut" and "Obsidian vestigial vs
-retired". So the policy is a *data structure* — a dissolvable-pillar allowlist
-plus an always-protect set — carried on a frozen :class:`ScopePolicy` that a
-caller (or env) can override, with a flagged conservative default.
-
-**Fail-safe by construction.** A carve DELETES the vault original after writing
-it to Calliope, so an unclassified file must never be swept. The classifier's
-default disposition is therefore STAY: a file dissolves only when its top-level
-pillar is explicitly on the dissolve allowlist *and* not on the protect set
-(protect always wins). Everything else — an unlisted pillar, a non-``.md`` file,
-a bare root file — stays.
-
-The open decisions ride on the policy as :data:`OPEN_DECISIONS` so the sweep's
-pre-flight can surface them loudly rather than letting a default masquerade as a
-settled choice.
-"""
+"""Scope policy for the vault carve — which files dissolve, which stay."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 
-# The exact dissolvable cut is UNCONFIRMED — surfaced by the sweep pre-flight.
 OPEN_DECISIONS: tuple[str, ...] = (
     "SCOPE CUT UNCONFIRMED [Rob]: default dissolve set is the master-plan's "
     "named pillars {Journal, Brain Soup, Records, Resources, Entities}. This "
@@ -51,13 +31,7 @@ class CarveDecision:
 
 @dataclass(frozen=True)
 class ScopePolicy:
-    """Which vault pillars dissolve into Calliope and which stay put.
-
-    ``dissolve_pillars`` is the allowlist of top-level directories whose notes
-    are eligible to dissolve; ``protect_pillars`` always stay and beat the
-    allowlist on any overlap. ``obsidian_disposition`` is informational (the
-    open vestigial-vs-retired decision) and does not affect classification.
-    """
+    """Which vault pillars dissolve into Calliope and which stay put."""
 
     dissolve_pillars: frozenset[str]
     protect_pillars: frozenset[str]
@@ -73,7 +47,6 @@ class ScopePolicy:
         if not norm.endswith(".md"):
             return CarveDecision(norm, pillar, False, "not-markdown")
         if len(parts) < 2:
-            # A bare root-level file has no pillar — never sweep it.
             return CarveDecision(norm, pillar, False, "root-file-no-pillar")
         if pillar in self.protect_pillars:
             return CarveDecision(norm, pillar, False, "protected-pillar")
@@ -101,8 +74,6 @@ class ScopePolicy:
         )
 
 
-# The FLAGGED default — the master-plan's named cut. Governance stays; the named
-# prose/records/entities pillars dissolve. Everything unlisted defaults to STAY.
 DEFAULT_SCOPE_POLICY = ScopePolicy(
     dissolve_pillars=frozenset({"Journal", "Brain Soup", "Records", "Resources", "Entities"}),
     protect_pillars=frozenset({"System"}),

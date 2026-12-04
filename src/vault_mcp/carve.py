@@ -1,31 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Rob Fischer
-#
 # SPDX-License-Identifier: Apache-2.0
 
-"""The vault carve bulk-sweep driver (C6).
-
-Takes vault-mcp's one-note, Calliope-wired ``dissolve`` (write -> verify ->
-delete, idempotent on ``(source_path, raw_hash)``, fail-safe) to a **bulk sweep
-over the whole vault**, gated by a :class:`~vault_mcp.carve_policy.ScopePolicy`.
-
-Safety is the whole point, so the driver is built to be *proven without ever
-running live*:
-
-* **Dependency-injected edges.** The file lister, the per-file ``dissolve_one``,
-  and the pre-flight are all injected, so the driver is unit-tested with fakes
-  and a fixture vault — no live filesystem, no live Calliope.
-* **Dry-run first.** ``dry_run=True`` is the default: it classifies every file
-  and reports what *would* dissolve, touching nothing. A live sweep needs
-  ``dry_run=False`` explicitly.
-* **Pre-flight or refuse.** The sweep will not proceed unless the pre-flight
-  passes — the ``HADES_URL``-unset trap (a silent fall-back to the retired phdb
-  ``/write/document`` that halts mid-dissolve) is caught here, before any file
-  is touched.
-* **Fail-safe per file.** A per-file failure is recorded and the sweep
-  continues; because ``dissolve_one`` only deletes after a verified write, a
-  failure leaves the file in place — content is never lost mid-run, and a re-run
-  is idempotent.
-"""
+"""The vault carve bulk-sweep driver."""
 
 from __future__ import annotations
 
@@ -59,16 +35,7 @@ def carve_preflight(
     hades_url: str,
     calliope_check: Callable[[], bool] | None = None,
 ) -> PreflightResult:
-    """Refuse the sweep unless Calliope is the wired write target.
-
-    An unset ``HADES_URL`` is the documented trap: the dissolve leg falls back
-    to the retired phdb ``/write/document`` (a 404 that halts the dissolve), so
-    a bulk sweep against it would stall on the first file. Catch it here.
-
-    ``calliope_check`` (optional, injected) does a live doc-verb smoke — a
-    Calliope ``read_documents``/``write_document`` round-trip — so the pre-flight
-    proves the reverse (materialize) also has a live Calliope to read from.
-    """
+    """Refuse the sweep unless Calliope is the wired write target."""
     if not hades_url.strip():
         return PreflightResult(
             ok=False,
@@ -103,7 +70,7 @@ class CarveFileResult:
 
     path: str
     pillar: str
-    action: str  # would-dissolve | dissolved | skipped | failed
+    action: str
     reason: str
     detail: str | None = None
 
@@ -115,7 +82,7 @@ class CarveReport:
     dry_run: bool
     preflight: dict[str, Any]
     scanned: int = 0
-    selected: int = 0  # would-dissolve (dry-run) or dissolved (live)
+    selected: int = 0
     dissolved: int = 0
     skipped: int = 0
     failed: int = 0
@@ -147,17 +114,7 @@ def bulk_carve(
     preflight: PreflightResult | None = None,
     limit: int | None = None,
 ) -> CarveReport:
-    """Sweep the vault under ``policy``; write->verify->delete each dissolvable file.
-
-    ``list_files`` yields vault-relative paths; ``dissolve_one(path)`` is the
-    one-note dissolve (returns the ``{ok, ...}`` result contract). With
-    ``dry_run`` (the default) no file is written or deleted — the driver only
-    reports what *would* dissolve. A missing/failed ``preflight`` short-circuits
-    the whole sweep before any file is touched.
-
-    ``limit`` caps the number of *acted-on* (would-dissolve / dissolved) files —
-    a live sweep can be run in bounded batches.
-    """
+    """Sweep the vault under ``policy``; write->verify->delete each dissolvable file."""
     pf = preflight if preflight is not None else PreflightResult(ok=True)
     report = CarveReport(
         dry_run=dry_run,
@@ -184,7 +141,6 @@ def bulk_carve(
             continue
 
         if limit is not None and acted >= limit:
-            # Cap reached — record as skipped-by-limit, keep scanning the count.
             report.skipped += 1
             report.files.append(
                 CarveFileResult(
@@ -209,8 +165,6 @@ def bulk_carve(
             )
             continue
 
-        # Live: dissolve one file (write -> verify -> delete). Fail-safe — a
-        # failure is recorded and the sweep continues; the file stays put.
         acted += 1
         try:
             res = dissolve_one(decision.path)
@@ -255,14 +209,7 @@ def bulk_carve(
 def documents_to_waves(
     documents: Iterable[dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """Project Calliope ``documents`` rows into the dissolution-wave view.
-
-    The dissolution-bridge is retired (C5); the go-forward record of *what
-    dissolved when* is the Calliope documents table (``source_path`` +
-    ``created_at`` + dedup). This is the repoint target for the stale
-    ``list_dissolution_waves`` — one wave per stored document, newest first.
-    Pure, so it is unit-tested without a live Calliope.
-    """
+    """Project Calliope ``documents`` rows into the dissolution-wave view."""
     waves: list[dict[str, Any]] = []
     for doc in documents:
         waves.append(

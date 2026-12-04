@@ -2,13 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Unit tests for vault_mcp.lifecycle — the materialize verb.
-
-Covers Lifecycle Verbs / Materialize (#135): payload contract validation,
-the compute-mode write path that bypasses materialize-only write-mode
-rejection (#136), and deterministic byte-identical template rendering (#137).
-The Obsidian writer is faked (Constitution III: never a live instance).
-"""
+"""Unit tests for vault_mcp.lifecycle — the materialize verb."""
 
 from __future__ import annotations
 
@@ -41,8 +35,6 @@ def _materializer(
 
 
 def _payload(**over: object) -> dict[str, object]:
-    # Dossier is the fixture's materialize-only @type; it has no schema route,
-    # so the caller supplies the directory explicitly.
     base: dict[str, object] = {
         "title": "Acme Dossier",
         "note_type": "Dossier",
@@ -81,14 +73,12 @@ class TestPayloadContract:
 
 class TestWriteModeBypass:
     def test_materialize_writes_materialize_only_type(self):
-        # #136: materialize is the sanctioned path for a materialize-only @type.
         mat, _, vault = _materializer()
         result = mat.materialize(_payload(), created="2026-05-30")
         assert result.frontmatter["note_type"] == "Dossier"
         assert "Knowledge/Dossiers/Acme Dossier.md" in vault.store
 
     def test_agent_create_of_materialize_only_rejected(self):
-        # The bypass is real: the ordinary agent-create path is still refused.
         _, gate, _ = _materializer()
         with pytest.raises(WriteModeError):
             gate.create_note(
@@ -110,7 +100,6 @@ class TestWriteModeBypass:
 
 class TestRendering:
     def test_byte_identical_for_same_payload(self):
-        # #137: same payload + same created -> byte-identical note.
         mat1, _, v1 = _materializer()
         mat2, _, v2 = _materializer()
         mat1.materialize(_payload(), created="2026-05-30")

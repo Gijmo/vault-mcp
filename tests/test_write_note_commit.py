@@ -2,11 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""The server's commit path against a real temp git vault (synthetic content only).
-
-Oracle is real ``git`` reading what the dulwich committer wrote. The vault IO is
-a disk-backed double so a move actually renames files on disk.
-"""
+"""The server's commit path against a real temp git vault (synthetic content only)."""
 
 from __future__ import annotations
 

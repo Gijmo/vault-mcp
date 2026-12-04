@@ -2,26 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Behavioural coverage for the Bases formula evaluator.
-
-WHY THIS FILE EXISTS. The mutation gate on PR #390 reported 324 real survivors
-across the Bases engine, ~55% of them in this module, and every sampled one was
-code that exists verbatim on main — pre-existing gaps the file split merely made
-visible. Rob ruled: close them, because the gate surfacing debt is the gate
-working.
-
-WHAT A SURVIVOR MEANT HERE. The evaluator is a dispatch tree — `isinstance`
-checks over AST node types, then string comparisons over method and field names.
-Almost every survivor was a comparison operator mutated (`==` -> `>=`, `>` ->
-`is`) on a branch NO TEST EVER TOOK. The existing suite exercised a handful of
-happy paths through `execute_base`; it never drove the individual branches, so
-changing which branch a value lands in changed no outcome.
-
-These are therefore written per BRANCH rather than per feature: each one picks
-an input that can only reach the site under test, so a mutation to that site's
-condition changes the answer rather than merely reaching the same result by a
-different route.
-"""
+"""Behavioural coverage for the Bases formula evaluator."""
 
 from __future__ import annotations
 
@@ -46,22 +27,15 @@ def _ev(context: dict[str, object] | None = None, depth: int = 5):
 
 
 class TestArithmetic:
-    """BinOp Add — the single most-mutated line in the module.
-
-    `return (left or 0) + (right or 0)` had mutants substituting %, |, &, - and
-    `left or -1` all survive, which means no test ever added two numbers in a
-    formula. Each assertion below distinguishes + from a specific substitute.
-    """
+    """BinOp Add evaluates `+` on two numbers."""
 
     def test_adds_two_numbers(self):
         assert _ev({"a": 2, "b": 3}).evaluate("a + b") == 5
 
     def test_addition_is_not_modulo(self):
-        # 7 + 3 == 10, 7 % 3 == 1 — kills the % mutant.
         assert _ev({"a": 7, "b": 3}).evaluate("a + b") == 10
 
     def test_addition_is_not_bitwise(self):
-        # 6 + 3 == 9, 6 | 3 == 7, 6 & 3 == 2 — kills both bitwise mutants.
         assert _ev({"a": 6, "b": 3}).evaluate("a + b") == 9
 
     def test_addition_is_not_subtraction(self):
@@ -82,12 +56,7 @@ class TestArithmetic:
 
 
 class TestComparisons:
-    """Compare — `len(node.ops) == 1`, and the Eq/NotEq allowlist.
-
-    THE EVALUATOR SUPPORTS ONLY `==` AND `!=`. Ordering comparisons fall
-    through to the same raise as any unsupported construct — which is a real
-    part of the Tier-2 restriction and, until now, untested in either direction.
-    """
+    """Compare supports only `==` and `!=`; ordering comparisons raise."""
 
     def test_equality(self):
         assert _ev({"a": 5, "b": 3}).evaluate("a == b") is False
@@ -98,8 +67,7 @@ class TestComparisons:
         assert _ev({"a": 3, "b": 3}).evaluate("a != b") is False
 
     def test_eq_and_neq_are_not_each_other(self):
-        """Pins the two branches against one another: on equal operands they
-        must disagree, so a mutant routing Eq into the NotEq arm shows."""
+        """Equal operands under Eq and NotEq give opposite results."""
         ev = _ev({"a": 4, "b": 4})
         assert ev.evaluate("a == b") is not ev.evaluate("a != b")
 
@@ -110,8 +78,7 @@ class TestComparisons:
             _ev({"a": 5, "b": 3}).evaluate(expr)
 
     def test_chained_comparison_is_refused(self):
-        """`len(node.ops) == 1` — a chain has 2 ops and must not evaluate only
-        the first. The `>= 1` mutant would accept it."""
+        """A comparison chain is rejected rather than evaluated on its first op."""
         with pytest.raises(FormulaError):
             _ev({"a": 1, "b": 2, "c": 3}).evaluate("a == b == c")
 
@@ -136,8 +103,7 @@ class TestMethodDispatch:
         assert _ev({"n": 7}).evaluate("n.toString()") == "7"
 
     def test_unknown_method_raises(self):
-        """The dispatch falls through to a raise; a mutated comparison that
-        matched here would return a value instead."""
+        """An unsupported construct raises rather than returning a value."""
         with pytest.raises(FormulaError, match="Unsupported"):
             _ev({"s": "a"}).evaluate("s.frobnicate()")
 
@@ -149,8 +115,7 @@ class TestFileAttributes:
         assert _ev({"file.name": "Note"}).evaluate("file.name") == "Note"
 
     def test_a_non_file_name_is_not_treated_as_a_file_attribute(self):
-        """`== "file"` mutated to `!=` would send this down the file branch and
-        look up "file.attr" instead of resolving `other`."""
+        """`== "file"` takes the file branch and resolves `other`, not `file.attr`."""
         assert _ev({"other": None, "file.attr": "wrong"}).evaluate("other") is None
 
 
@@ -187,8 +152,7 @@ class TestConstructRefusal:
         assert _ev({}).evaluate("nope") is None
 
     def test_lambda_is_supported_and_returns_its_node(self):
-        """Lambda is NOT refused — it is the callable `.filter(...)` consumes,
-        so the evaluator returns the AST node for the caller to apply."""
+        """A lambda evaluates to its AST node for `.filter(...)` to apply."""
         import ast as _ast
 
         assert isinstance(_ev({}).evaluate("lambda x: x"), _ast.Lambda)

@@ -1,28 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Rob Fischer
-#
 # SPDX-License-Identifier: Apache-2.0
 
-"""Obsidian Bases — parse, evaluate, execute, serialize and validate.
-
-THIS MODULE IS A FAÇADE. The implementation was 1400 lines, well over the
-600-LOC block, and split under vault-mcp#5294 into five modules by phase:
-
-    bases_model    the dataclasses and constants
-    bases_parser   YAML / markdown -> dataclasses
-    bases_eval     the restricted formula engine and filter evaluation
-    bases_exec     running a view against the index
-    bases_io       serialization, writing, validation
-
-Everything public is re-exported here, so every existing
-`from vault_mcp.bases import X` keeps working and no call site moved. New code
-may import the submodule directly; both are supported.
-
-THE MUTATION GATE FOLLOWS THE CODE. `critical-modules` in mutation.yml and
-mutation-nightly.yml named bases.py; left alone, it would now mutate a file of
-re-export statements and report a healthy score over nothing. The five modules
-are named there instead — a split that quietly narrows a gate is worse than the
-length it fixed.
-"""
+"""Obsidian Bases — parse, evaluate, execute, serialize and validate."""
 
 from vault_mcp.bases_eval import (
     FormulaDepthError,

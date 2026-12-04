@@ -2,29 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""A tape-replaying stand-in for `ObsidianRESTClient` — the Golden-Fake shape.
-
-WHY A TAPE AND NOT A MOCK. tests/test_rest_smoke.py exercised the REST seam
-against a live Obsidian and skipped when one was not answering, which meant it
-had never run in CI — 25 tests that looked like coverage and were not. A mock
-would not fix that: the assertions are worth keeping precisely because they were
-written against the real API, and a hand-mocked envelope drifts from it silently.
-
-So the shapes below were RECORDED from the live plugin (v4.1.7) and the values
-were then invented. That split is deliberate and load-bearing:
-
-  * vault-mcp is published to GitHub. A verbatim tape would commit real note
-    paths, frontmatter and journal content to a public repo.
-  * The smoke assertions are STRUCTURAL — `"path" in data`,
-    `isinstance(data, list)`, `error == "rest_not_found"` — so synthetic values
-    satisfy every one of them without weakening a single check.
-
-THE REFUSAL IS THE POINT. An un-recorded call raises `UntapedCallError` rather than
-returning a canned success. That is the inversion forge_testkit.replay
-describes: a permissive fake answers anything and teaches the suite nothing,
-while a pinned one fails loudly the moment production asks a question the tape
-was never told the answer to.
-"""
+"""A tape-replaying stand-in for `ObsidianRESTClient`; refuses any unrecorded call."""
 
 from __future__ import annotations
 
@@ -38,11 +16,7 @@ _JSON = "application/json"
 
 
 class UntapedCallError(LookupError):
-    """No recorded case for this request. The fake refuses to invent one.
-
-    Named with the Error suffix ruff's N818 wants; forge_testkit spells its own
-    equivalent `UntapedCall`, and this is the local analogue for the REST seam.
-    """
+    """No recorded case for this request; raises UntapedCallError."""
 
 
 def _key(method: str, path: str, args: dict[str, Any]) -> tuple[str, str]:
@@ -63,7 +37,6 @@ def _case_disc(case: dict[str, Any]) -> str:
     a = case.get("args") or {}
     if a.get("content_type"):
         ct = str(a["content_type"])
-        # JsonLogic cases share a content type, so the query shape disambiguates.
         if "jsonlogic" in ct:
             if "glob" in a:
                 return f"{ct}|glob"
@@ -90,8 +63,6 @@ class TapeRESTClient:
                 msg = f"tape case missing verb/response: {c}"
                 raise ValueError(msg)
             self._cases[(c["verb"], _case_disc(c))] = c["response"]
-
-    # --- the ObsidianRESTClient surface ----------------------------------
 
     def probe(self) -> dict[str, Any]:
         """Report the recorded plugin as reachable."""
@@ -133,8 +104,6 @@ class TapeRESTClient:
                 f"{content_type}|glob" if "glob" in json_body else f"{content_type}|frontmatter"
             )
         return self._replay("POST", path, args)
-
-    # --- replay ----------------------------------------------------------
 
     def _replay(self, method: str, path: str, args: dict[str, Any]) -> dict[str, Any]:
         key = _key(method, path, args)

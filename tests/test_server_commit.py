@@ -2,11 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""The server's commit path against a real temp git vault (synthetic content only).
-
-Oracle is real ``git`` reading what the dulwich committer wrote. The vault IO is
-a disk-backed double so a move actually renames files on disk.
-"""
+"""The server's commit path against a real temp git vault (synthetic content only)."""
 
 from __future__ import annotations
 
@@ -114,7 +110,6 @@ class TestMoveNoteCommits:
         shown = _show_head(vault)
         assert "Software/Alpha.md" in shown
         assert "References/Alpha.md" in shown
-        # Git sees one rename (or delete+add); the old path is gone from the tree.
         tracked = subprocess.run(
             ["/usr/bin/git", "ls-files"], cwd=vault, check=True, capture_output=True, text=True
         ).stdout.split()

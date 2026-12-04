@@ -2,13 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Materialize reverse-symmetry (C6) — un-dissolve READS from Calliope, not phdb.
-
-Proves the ``_read_dissolved_row`` repoint: with ``HADES_URL`` set, a
-``documents`` read routes to Calliope's ``read_documents`` and normalizes the
-row (title->subject); a miss / tool-failure map to structured errors; and with
-``HADES_URL`` unset the legacy phdb HTTP read is used (never Calliope).
-"""
+"""Materialize reverse-symmetry: un-dissolve reads from Calliope."""
 
 from __future__ import annotations
 
@@ -46,7 +40,6 @@ def test_documents_read_routes_to_calliope_when_hades_set(monkeypatch) -> None:
     out = verbs_plan._read_dissolved_row("documents", 42)
     assert out["ok"] is True
     assert captured["doc_id"] == 42
-    # Normalized to the phdb documents-row shape the mapper expects.
     assert out["row"]["subject"] == "The Dissolved Note"
     assert out["row"]["body_text"] == "verbatim prose"
 
@@ -72,7 +65,6 @@ def test_calliope_tool_failure_maps_to_structured_error(monkeypatch) -> None:
 
 
 def test_hades_unset_falls_back_to_phdb_not_calliope(monkeypatch) -> None:
-    # With HADES_URL unset, documents must NOT route to Calliope.
     def boom(*_a: Any, **_k: Any) -> dict[str, Any]:
         raise AssertionError("read_document must not be called when HADES_URL unset")
 

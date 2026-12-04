@@ -2,40 +2,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""The automatic re-dissolve trigger (F4).
-
-Calliope's document store versions insert-only on ``(source_path, raw_hash)``,
-so a re-dissolve *would* land a new version — but nothing ever issued one. That
-is the root cause the master-plan measured: a cache with no invalidation. F1
-built the repair and F2 gave it a clock; this is what stops the drift recurring
-without a human remembering to run it.
-
-**Scheduled reconcile, not a watcher hook.** vault-mcp already runs a watchdog
-observer for index invalidation, and hanging a network store-write off it was
-the obvious move — but the watcher fires on *every* ``.md`` save, so a plan
-edited over ten minutes would write ten versions, and an editor's
-autosave would write dozens. The store's history would become a keystroke log.
-F2's clock made the periodic check cheap (one string comparison per plan, no
-body read), so polling is the shape that fits: it debounces by construction and
-its cost does not scale with how fast Rob types.
-
-The loop is deliberately two-stage, cheap gate then expensive test:
-
-    every plan → is_probably_stale()      (one timestamp comparison)
-                      ↓ only survivors
-                 compare_plan()            (reads the stored body, hashes)
-                      ↓ only drifted
-                 write_document()
-
-The gate may produce false "stale" (a touched-but-unchanged file); that costs
-one wasted read. Only the hash decides a write, so it can never produce a bad
-version. A run that changes nothing writes nothing.
-
-**Transitional by design.** The master-plan flags that F9 may make re-dissolve
-unnecessary altogether — once a plan *is* blocks in the store, editing it is the
-write and there is nothing to reconcile. This module is deliberately small and
-self-contained so that retiring it is a deletion, not an unpicking.
-"""
+"""The automatic re-dissolve trigger (F4)."""
 
 from __future__ import annotations
 
@@ -51,20 +18,13 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-#: How often the reconcile runs, in seconds. Generous on purpose — the defect
-#: it prevents took 22 days to be noticed, so minutes-scale latency is ample.
 DEFAULT_INTERVAL_SECONDS = 900
 
-#: Ceiling on the auth-refusal backoff, in seconds (6 hours).
 MAX_BACKOFF_SECONDS = 6 * 3600
 
 
 def backoff_delay(every: int, failures: int, cap: int = MAX_BACKOFF_SECONDS) -> int:
-    """Seconds to wait before the next pass after *failures* auth refusals.
-
-    ``every`` doubled per consecutive refusal, capped at *cap*; zero failures
-    is the plain interval. Pure.
-    """
+    """Seconds to wait before the next pass after *failures* auth refusals."""
     if failures <= 0:
         return every
     return min(every << failures, max(cap, every))
@@ -93,25 +53,14 @@ def reconcile_once(
     *,
     now: str | None = None,
 ) -> dict[str, Any]:
-    """Run one reconcile pass and report what it did — observably.
-
-    ``sweep`` is injected (a configured :func:`plan_freshness.sweep_plans`
-    call), so this is testable with no filesystem, no network and no clock.
-
-    The trigger's observability is a success criterion, not a nicety: an
-    automatic writer nobody can see is how the *next* silent-drift defect gets
-    built. A pass that writes logs at INFO naming each plan; a pass that writes
-    nothing logs at DEBUG, so a quiet system stays quiet.
-    """
+    """Run one reconcile pass and report what it did — observably."""
     try:
         report = sweep()
-    except Exception as exc:  # the loop must survive one bad pass
+    except Exception as exc:
         log.exception("plan-reconcile: pass failed")
         return {"ok": False, "error": str(exc), "refreshed": 0, "at": now}
 
     if report.aborted_auth:
-        # Not logged here: the loop logs the first refusal once, and the
-        # recovery, so a standing refusal does not repeat every tick.
         return {
             "ok": False,
             "auth_refused": True,
@@ -152,13 +101,7 @@ def start_plan_reconcile(
     interval: int | None = None,
     enabled: bool | None = None,
 ) -> threading.Thread | None:
-    """Start the background reconcile loop; ``None`` when disabled.
-
-    Daemon thread, so it never holds the server open on shutdown. One bad pass
-    is logged and the loop continues — a transient store outage must not
-    silently stop the trigger, which would restore exactly the "nothing ever
-    re-writes" condition this exists to prevent.
-    """
+    """Start the background reconcile loop; ``None`` when disabled."""
     on = reconcile_enabled() if enabled is None else enabled
     if not on:
         log.info("plan-reconcile: disabled by environment")
@@ -168,7 +111,6 @@ def start_plan_reconcile(
     stop = threading.Event()
 
     def _loop() -> None:
-        # Wait first: never write during server startup.
         failures = 0
         wait = every
         while not stop.wait(wait):

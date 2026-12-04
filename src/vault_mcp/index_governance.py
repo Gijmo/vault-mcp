@@ -1,16 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Rob Fischer
-#
 # SPDX-License-Identifier: Apache-2.0
 
-"""The index's GOVERNANCE collaborator — tag glossary, vault stats and tag rollups.
-
-Extracted from VaultIndex under vault-mcp#5294 (index.py was 845 LOC over a 600
-block). DELEGATION, not inheritance: VaultIndex holds one of these and forwards,
-so a reader looking for `read_note` finds IndexQueries by name.
-
-Reads index state — `_content`, `_by_name`, `_mtime`, `_inbound`, `_outbound`,
-`vault` — through the back-reference, keeping it single-sourced on the index.
-"""
+"""The index's GOVERNANCE collaborator — tag glossary, vault stats and tag rollups."""
 
 from __future__ import annotations
 
@@ -21,8 +12,6 @@ from typing import TYPE_CHECKING, Any
 
 from vault_mcp.parsers import strip_frontmatter
 
-# Own logger: ruff's BLE001 only permits a log-and-degrade blind except where it
-# can see `log` is a logger, which an imported one hides.
 log = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
@@ -82,10 +71,7 @@ class IndexGovernance:
         return tags
 
     def tag_glossary_check(self, glossary_path: Path) -> list[dict[str, Any]]:
-        r"""Find body #tags not in the Tags Glossary.
-
-        Excludes \\#tag escapes and #activity/processed per policy.
-        """
+        """Find body #tags not in the Tags Glossary."""
         self._index._ensure_fresh()
         valid_tags = self.parse_tags_glossary(glossary_path)
         violations: dict[str, list[str]] = {}
@@ -152,11 +138,7 @@ class IndexGovernance:
         }
 
     def all_tags(self, include_body: bool = True) -> list[dict[str, Any]]:
-        """Collect all tags from frontmatter and optionally body text, with counts.
-
-        Returns sorted list of {tag, count, sources} where sources indicates
-        whether the tag appears in frontmatter, body, or both.
-        """
+        """Collect all tags from frontmatter and optionally body text, with counts."""
         self._index._ensure_fresh()
         fm_counts: dict[str, int] = {}
         body_counts: dict[str, int] = {}
