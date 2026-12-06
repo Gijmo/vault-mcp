@@ -1,7 +1,0 @@
-site_name: "vault-mcp"
-site_description: "MCP server exposing an Obsidian-compatible vault as query + governed-write tools for AI assistants."
-repo_url: "https://git.notusmi.com/rob/vault-mcp"
-edit_uri: src/branch/main/docs/
-docs_dir: docs
-plugins:
-  - techdocs-core
