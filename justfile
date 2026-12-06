@@ -1,17 +1,3 @@
-# justfile — Python star recipes.
-#
-# The gate is the push: commit, `git push`, and the door runs the branch's lanes on the
-# cluster, and repo_ci_logs reads them. Nothing builds or tests on this machine.
-#
-# Poured verbatim by copier (no .jinja suffix): just's {{ }} interpolation and
-# Jinja's {{ }} are the same delimiters, so a .jinja suffix here would have Jinja
-# eat every recipe parameter at pour time.
-#
-# THE TEMPLATE OWNS THIS FILE, and every repo carries the same bytes. `copier
-# update` rewrites it, so an edit here is lost at the next update. There is no
-# per-repo recipe: a recipe that only one repo needs is either generic enough to
-# live here for every repo, or it belongs in CI or in the repo's own scripts.
-
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 star := file_name(justfile_directory())
@@ -21,10 +7,6 @@ default:
     @just --list
 
 # Resolve the environment from the lock, exactly as CI does.
-#
-# --locked FAILS rather than silently re-resolving, so a drifted uv.lock is an
-# error here instead of a surprise in CI. A bare `uv sync` also prunes dev deps
-# that are installed but undeclared.
 [doc('Resolve the environment from uv.lock, exactly as CI does')]
 sync:
     uv sync --all-extras --locked
@@ -41,44 +23,14 @@ vuln:
 sast:
     LANG=C.UTF-8 LC_ALL=C.UTF-8 opengrep scan --config rules/sast --error .
 
-# Regenerate CHANGELOG.md from the commit log.
-#
-# The file is DERIVED — never hand-edit it. git-cliff buckets by git tag, so an
-# untagged repo renders one [Unreleased] section; `just release` seeds the tag.
-# Pulled ephemerally like pip-audit, and PINNED: an unpinned generator rewrites
-# the whole file the day it changes its default template.
-[doc('Regenerate CHANGELOG.md from the commit log')]
-changelog:
-    uvx git-cliff@2.13.1 --config cliff.toml -o CHANGELOG.md
-
-# Compute the next semver, write it into the version literal, and regenerate.
-#
-# feat -> MINOR, fix -> PATCH, `!` or BREAKING CHANGE -> MAJOR (MINOR below 1.0).
-# Prints what it would do unless you pass 1.
-#
-# THIS DOES NOT TAG, and that is the fix. The version LITERAL is authority: the
-# wheel on the index is built from it, and the ourea door mints refs/tags/vX.Y.Z
-# FROM it when the landing merges. This recipe used to run `git tag -a` without
-# touching the literal, which names a new version while shipping the previous
-# one — and hand-made version tags are forbidden fleet-wide for that reason.
-#
-# Measured 2026-08-13: no tag in the fleet carried this recipe's signature
-# (an annotated tag whose message is just the tag name), so it had never been
-# run. Every lightweight tag was door-minted; every annotated one was written
-# by hand. A recipe that mints a tag the publisher will not honour is worse
-# than no recipe.
-#
-# INVOKE AS `just release 1`, NOT `just release EXECUTE=1`. The second form
-# looks like it sets the parameter and does not: just reads `NAME=value` as a
-# variable assignment, so the RECIPE PARAMETER keeps its "0" default and the
-# run silently dry-runs. That was the old recipe's own advice and it is the
-# other reason this was never run — the documented invocation could not work.
-[doc('Compute the next semver, write it to the version literal, regenerate the changelog')]
-release EXECUTE="0":
+# Write a version into the version literal; the changelog skill's
+# version_check.py names the one the door demands.
+[doc('Write <version> into the version literal pyproject names')]
+bump version:
     #!/usr/bin/env bash
     set -euo pipefail
-    next="$(uvx git-cliff@2.13.1 --config cliff.toml --bumped-version)"
-    bare="${next#v}"
+    bare="{{version}}"
+    bare="${bare#v}"
     # Resolve the literal the way the door does — from pyproject, never by
     # guessing src/<repo>/__init__.py: the import package and the repo name
     # diverge often enough to matter (personal-history-db ships phdb).
@@ -87,16 +39,10 @@ release EXECUTE="0":
         echo "no [tool.hatch.version] path in pyproject.toml — nothing to bump" >&2
         exit 1
     fi
-    echo "next version: ${next}  (literal: ${path})"
-    if [[ "{{EXECUTE}}" != "1" ]]; then
-        echo "dry run — re-run as \`just release 1\` to write the literal + changelog"
-        exit 0
-    fi
     sed -i -E 's/^__version__[[:space:]]*=[[:space:]]*"[^"]+"/__version__ = "'"${bare}"'"/' "${path}"
     grep -qx "__version__ = \"${bare}\"" "${path}" || { echo "literal write failed in ${path}" >&2; exit 1; }
-    uvx git-cliff@2.13.1 --config cliff.toml --bump -o CHANGELOG.md
-    echo "wrote ${bare} to ${path}, regenerated CHANGELOG.md"
-    echo "land it as: chore(release): ${bare} — the door mints ${next} when it merges"
+    echo "wrote ${bare} to ${path}"
+    echo "land it as: chore(release): ${bare} — the door mints v${bare} when it merges"
 
 [doc('Remove caches and __pycache__ trees')]
 clean:

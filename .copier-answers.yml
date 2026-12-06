@@ -26,6 +26,7 @@ project_name: Vault MCP
 repo_owner: rob
 scaffolded_from: ''
 service_name: vault-mcp
+name: vault-mcp
 sovereign_database: false
 star_namespace: vault_mcp
 system: ''
