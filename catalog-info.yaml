@@ -1,5 +1,4 @@
-# Rendered by copier from the catalog answers in .copier-answers.yml; do not edit
-# by hand. Change an answer there and run `copier update`.
+# This repo's Backstage catalog entity, owned and edited here.
 apiVersion: "backstage.io/v1alpha1"
 kind: "Component"
 metadata:
