@@ -8,7 +8,7 @@ The full table is in [Operations](operations.md#configuration). Set `VAULT_MCP_P
 
 ### Claude Code
 
-Add to your project's `.claude/settings.json`:
+Add to `.mcp.json` at your project's root:
 
 ```json
 {

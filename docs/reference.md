@@ -65,7 +65,7 @@ The server registers 49 MCP verbs. Descriptions below paraphrase each verb's reg
 
 | Verb | Purpose |
 |:---|:---|
-| `dissolve` | Carve one note into Calliope and delete the original |
+| `dissolve` | Send one note to Calliope (Harmonia for entity types) and delete the original |
 | `dissolve_sweep` | Bulk carve under the scope policy; dry run by default |
 | `materialize` | Rehydrate a dissolved row into a Gate note |
 | `compute_receive` | Render a compute payload through a named template and write it |
@@ -78,6 +78,6 @@ The server registers 49 MCP verbs. Descriptions below paraphrase each verb's reg
 | Command | Flags |
 |:---|:---|
 | `vault-mcp` | `--transport {stdio,sse,streamable-http}`, `--host`, `--port` |
-| `vault-mcp-cli` | `--tool <name>`, `--json '<args>'`; read-only verbs only |
+| `vault-mcp-cli` | `--tool <name>`, `--json '<args>'`; the read and REST verbs listed in `cli.py`, no note writes |
 
 Environment variables are listed in [Operations](operations.md). The protection vocabulary is in [Write protections](security/write-protections.md).

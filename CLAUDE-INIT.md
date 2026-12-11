@@ -62,7 +62,7 @@ VAULT_MCP_PATH=<vault> VAULT_MCP_SCHEMA=<schema.yml> uv run vault-mcp   # stdio;
 - **The Bases formula timeout needs the `regex` package.** The stdlib `re` holds the GIL while it matches, so no timeout can stop it.
 - **`just bump` fails here.** It looks for `[tool.hatch.version]`; the version is the static `version` in `pyproject.toml`.
 - **`ruff.toml` and `rules/sast/` are generated** by foundry-tools, and CI runs its own embedded copy, so a hand edit changes no check and fails `fleet:ci-config-current`. Ruff ignores `[tool.ruff]` in `pyproject.toml` while `ruff.toml` exists.
-- **`GEMINI.md`, `CONTRIBUTING.md` and `specs/` describe earlier designs.** `docs/architecture.md`, `docs/operations.md` and `docs/reference.md` are closer; check them against the code.
+- **`GEMINI.md`, `CONTRIBUTING.md` and `specs/` describe earlier designs.**
 - **Fixtures are synthetic.** Never commit real vault content or personal data to `tests/fixtures/`.
 
 ## Related repos
