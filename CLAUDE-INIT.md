@@ -1,165 +1,72 @@
-Codebase orientation for AI sessions. Posture and governance live in AGENTS.md
-(furnace-compiled); this file is the repo-specific map, read on demand.
+Codebase orientation for AI sessions. Posture and governance live in AGENTS.md; this file is the repo-specific map, read on demand.
 
-## Overview
+`vault-mcp` is a Python MCP server (the `mcp` 2.x SDK, `MCPServer`) over an Obsidian vault. It reads the vault from disk through an in-memory index, and writes it through the Convention Gate: a deterministic layer that routes a note, builds its frontmatter, validates it and stamps who wrote it. No model runs in this process.
 
-`vault-mcp` is a FastMCP server exposing an Obsidian-compatible vault to AI assistants over MCP.
-Two halves:
-
-- **Read side**: TTL-cached index (`index.py`) over frontmatter/filenames/link graph, plus an
-  optional Obsidian Local REST API bridge (`rest_client.py`). The `obsidian-cli` wrapper
-  (`cli_client.py`) is GONE — retired 2026-09-10 — obsidian-cli reaches Obsidian over same-session IPC and vault-mcp is a session-0 service, so it could never work in production; the Gate always used RestNoteIO.
-- **Write side — the Convention Gate** (`gate.py`): the single write chokepoint. Generates
-  frontmatter, validates tags against a closed glossary, routes to the schema-resolved directory,
-  enforces per-directory write-protection, stamps provenance. Governance is data (an external
-  YAML schema resolved via `VAULT_MCP_SCHEMA`), not prose — see `schema.py`.
-
-No LLM runs inside this process. Per the source specs (`specs/010-vault-mcp-v2/spec.md`,
-`specs/011-vault-mcp-v2-delta/spec.md`) vault-mcp is the **Create** layer of a
-Create/Consume/Do split: it owns vault writes; `personal-history-db` (phdb, a sibling repo) owns
-the queryable history/entity DB. Anything that looks like synthesis (compute rollups,
-materialized notes) is pure template rendering of a payload phdb already produced — vault-mcp
-never calls a model.
-
-## Architecture / module map
-
-`src/vault_mcp/` (19 modules; `server.py` is the only one that isn't a plain library module):
-
-| Module | Responsibility |
-|:---|:---|
-| `server.py` | FastMCP entry point — every `@mcp.tool()` lives here (~80 tools, ~2.8k lines) |
-| `index.py` | TTL-cached vault index; wraps `parsers.build_content_index` |
-| `parsers.py` | Frontmatter + wikilink extraction — canonical parsing home (ported from vault-propagation) |
-| `watcher.py` | `watchdog`-based filesystem watcher; invalidates only the changed file's index entries |
-| `rest_client.py` | `httpx` client for Obsidian's Local REST API; uniform `{"ok": ..., "data"/"error": ...}` envelope, closed error-code vocabulary |
-| `bases.py` | Obsidian Bases parser/evaluator/writer/validator; restricted AST formula evaluator (Tier 1 property access, Tier 2 `if`/`map`/`join`/string ops); regex timeout 100ms, nesting depth limit 10 |
-| `gate.py` | Convention Gate — see Overview. `GateError` subclasses (`TagError`, `FieldError`, `ProtectionError`, `BodyError`, `LinkError`, `WriteModeError`, `FilenameError`) map 1:1 to `lint.py` `Code` values |
-| `schema.py` | Loads/validates the external governance schema YAML (env var `VAULT_MCP_SCHEMA`); answers "is this tag valid" / "what directory does this @type route to" |
-| `lint.py` | Standalone collect-all validator extracted from the Gate; same rules drive `write_note`, the `lint()` dry-run tool, and the `audit` healer — never writes, never raises, returns every `Finding` |
-| `provenance.py` | The provenance spectrum: `human <- human-edited <- human-revised <- [collaboration] -> ai-assisted -> ai-compiled -> ai-metadata -> ai-computed` |
-| `lifecycle.py` | `materialize` verb — structured payload -> durable note via `mode=COMPUTE`, the only path allowed to create `materialize-only` `@type`s |
-| `lifecycle_verbs.py` | `dissolve`/`materialize` orchestration; sequences `translator.py` + phdb's typed-write HTTP routes |
-| `translator.py` | Pure note <-> typed-payload mapping, no I/O, no phdb calls |
-| `compute.py` | Compute Receiver — phdb's periodic compute payloads rendered through a named template, written via the Gate stamped `ai-computed` |
-| `gitops.py` | Git committer; vault-mcp is the sole AI writer to vault git — every Gate write commits + returns a sha, a scheduled sweep commits the whole tree for out-of-band human edits, then fetches + merges origin's branch (bot-identity merge commit; origin's deletion of a file still on local disk is never taken; a conflict withholds the push and leaves the tree untouched) before pushing |
-| `hades_client.py` | Minimal MCP-over-streamable-HTTP client (one `initialize` + one `tools/call` per write, stateless) for constellation services reached through the Hades gateway |
-| `phdb_client.py` | HTTP client that POSTs to phdb's `/emit` route for atom writes (decisions/reversals/tensions/pushback observed during a session) — vault-mcp never opens phdb's DB directly |
-| `cli.py` | `vault-mcp-cli` — argparse smoke-test runner that dispatches a single tool call from the shell |
-
-`server.py` sibling-imports phdb from `Path(__file__).resolve().parents[3] / "personal-history-db" / "src"`
-(sys.path insert, not a declared dependency) — this repo assumes `personal-history-db` is checked
-out as a sibling under the same Forge workspace root. Tracked as TODO SRSC #1317 to replace with a
-config-addressed call.
-
-## Entry points
-
-- **Console scripts** (`pyproject.toml` `[project.scripts]`): `vault-mcp` ->
-  `vault_mcp.server:main` (the MCP server); `vault-mcp-cli` -> `vault_mcp.cli:main` (single-tool
-  smoke runner).
-- **`server.py` at repo root** — a thin transitional shim (`from vault_mcp.server import main`)
-  kept only so the live nas01 NSSM service's `python server.py` invocation keeps working until
-  it's cut over to the `vault-mcp` console script. Not the canonical entry point; don't add logic
-  to it.
-- **MCP tools** (`src/vault_mcp/server.py`, all `@mcp.tool()`) fall into families:
-  - Read/query: `find_notes_by_frontmatter`, `find_by_filename`, `recent_edits`, `read_note`,
-    `note_search`, `note_lookup`, `note_list`, `backlinks_to`, `outbound_links`, `find_orphans`,
-    `find_dangling_links`, `tag_glossary_check`, `all_tags`, `vault_stats`, `reindex`
-  - Obsidian REST bridge: `rest_health`, `active_note`, `periodic_note`, `unsaved_buffer`,
-    `obsidian_search`, `execute_command`, `jsonlogic_search`, `vault_tags`,
-    `list_directory`, `open_in_obsidian`, `document_map`
-  - Bases: `subscribe_base` / `unsubscribe_base` (live updates), `parse_base`, `execute_base`,
-    `write_base`, `validate_base_tool`
-  - Governed writes (Convention Gate): `write_note`, `delete`, `move_note`, `lint`
-  - Governance introspection: `list_types`, `list_tags`, `list_keys`, `query`, `audit`
-  - Lifecycle verbs: `dissolve`, `materialize`, `compute_receive`, `compute_receiver`, `atom`
-  - phdb triple tools: `query_triples`, `add_triple`, `delete_triple`, `delete_node`,
-    `triple_stats`, `node_neighborhood`, `list_predicates`
-  - Revision tools: `materialize_revision`, `list_file_revisions`, `revision_triple_deltas`
-
-## Build / Test / Run
-
-From `pyproject.toml`, `.pre-commit-config.yaml`:
+## Commands
 
 ```bash
-uv venv && uv pip install -e ".[dev]"
+uv sync --all-extras --locked                       # environment from uv.lock, as CI does
+uv run pytest                                       # whole suite
+uv run pytest tests/test_server.py -k every_verb --no-cov   # one test, without the coverage table
+uv run ruff check src/ tests/ && uv run ruff format --check src/ tests/
+uv run mypy src tests                               # strict; the type gate CI runs
+uv run pyright                                      # strict too, but CI does not run it
 
-uv run vault-mcp                    # run the MCP server (needs VAULT_MCP_PATH or a walk-up-able .obsidian/)
-uv run vault-mcp-cli --tool <name> --json '{...}'   # single-tool smoke test, no MCP client needed
-
-uv run pytest                       # 461 tests, 21 files, tests/ (pythonpath=src)
-uv run pytest tests/test_gate.py    # single module (test_gate.py is the largest at 98 tests)
-uv run pytest -k "pattern"          # by name
-
-uv run ruff check src/ tests/       # lint — [tool.ruff.lint] select = ["ALL"], explicit ignore list in pyproject.toml
-uv run mypy src/ tests/             # strict; server.py has a no-any-return override (dynamic REST/phdb boundary)
-uv run pyright                      # strict peer gate; excludes src/vault_mcp/server.py (mypy-only there, phdb import)
-uv run pre-commit run --all-files   # ruff --fix, trailing-whitespace/EOF/yaml/large-file checks
+VAULT_MCP_PATH=$PWD/tests/fixtures/mini-vault uv run vault-mcp-cli --tool read_note --json '{"stem_or_path": "Stoicism"}'
+VAULT_MCP_PATH=<vault> VAULT_MCP_SCHEMA=<schema.yml> uv run vault-mcp   # stdio; --transport streamable-http --port 8100 for HTTP
 ```
 
-CI is the door's gate lane on the cluster: `uv sync --all-extras` then
-the pre-commit/mypy/pyright/pytest gate. A `.github/workflows/ci.yml` mirror (matrix 3.11-3.13)
-exists for the GitHub mirror but doesn't run here.
+`vault-mcp-cli` runs read and REST verbs only, from the `TOOLS` table in `cli.py`. CI is the door's gate lane (ruff, forge-testkit lints, mypy, pip-audit, pytest, SAST); read it with `repo_ci_logs`. The commit and push hooks run nothing.
 
-## Conventions and gotchas
+## Architecture
 
-- **`server.py` lives at `src/vault_mcp/server.py`, not repo root.** The root `server.py` is a
-  historical-compat shim only. Import as `from vault_mcp.server import ...`; tests set
-  `pythonpath = ["src"]`.
-- **Ruff is opt-out, not opt-in**: `select = ["ALL"]` in `pyproject.toml`, then an explicit
-  `ignore` list with rationale comments per entry. A `ruff` version bump auto-adopts new rules —
-  treat `pre-commit autoupdate` as a review-new-rules event, not a routine bump.
-- **mypy is the authoritative type gate; pyright is a strict peer**, not the other way around.
-  `src/vault_mcp/server.py` is excluded from pyright (`[tool.pyright] exclude`) because pyright
-  can't resolve the sibling `phdb` import on a clean checkout — mypy handles it via
-  `ignore_missing_imports` for `phdb.*`.
-- **The phdb sibling import is a `sys.path` hack, not a dependency.** `server.py` inserts
-  `parents[3]/personal-history-db/src` at import time. Breaks if `personal-history-db` isn't
-  checked out as a sibling at the expected depth under the Forge workspace root.
-- **Governance is schema data, not prose.** Nothing in this repo should encode vault-specific
-  filing rules in Python or in agent-facing prose — that lives in the YAML schema pointed to by
-  `VAULT_MCP_SCHEMA`, loaded by `schema.py`. Writing tools raise `SchemaConfigError` if the env
-  var is unset.
-- **`GEMINI.md` and `CONTRIBUTING.md` are stale (v1-era).** Both describe a 5-6-module
-  architecture (`index/parsers/rest_client/watcher/bases/cli_client`, the last of which no
-  longer exists) that predates the entire
-  Convention Gate layer (`gate.py`, `schema.py`, `lint.py`, `provenance.py`, `lifecycle*.py`,
-  `translator.py`, `compute.py`, `hades_client.py`, `phdb_client.py`). `docs/architecture.md` is
-  also v1-only (5 modules). Treat `server.py`'s tool list and `specs/010`/`specs/011` as current
-  truth over any of these three docs.
-- **Not containerized.** No `Dockerfile`/`compose.yaml`/`star.toml` in this repo — per the root
-  `server.py` docstring, containerization (SRSC F2.2) is deferred; production today is an NSSM
-  service on `nas01` invoking `python server.py`.
-- **Env var surface** (all `VAULT_MCP_` prefixed, grep `src/vault_mcp/*.py` for the current set):
-  `VAULT_MCP_PATH`, `VAULT_MCP_TTL_SECONDS`, `VAULT_MCP_WATCH`, `VAULT_MCP_REST_DISABLE`,
-  `VAULT_MCP_REST_URL`, `VAULT_MCP_REST_KEY_PATH`, `VAULT_MCP_REST_KEY`, `VAULT_MCP_SCHEMA`,
-  `VAULT_MCP_TEMPLATES`, `VAULT_MCP_MATERIALIZE_LINT`, `VAULT_MCP_HOST`, `VAULT_MCP_GIT_COMMIT`, `VAULT_MCP_GIT_PUSH`, `VAULT_MCP_GIT_SWEEP_SECONDS`,
-  `VAULT_MCP_GIT_AUTHOR_NAME`, `VAULT_MCP_GIT_AUTHOR_EMAIL`. `docs/configuration.md` documents
-  only one of these (`VAULT_MCP_LOG_LEVEL`, which doesn't even appear in source) — don't trust it,
-  grep source instead.
-- **Test fixtures are synthetic, single-file per test** (constitution principle III) — never
-  commit real vault content or PII into `tests/fixtures/`.
-- **Spec-kit workflow**: this repo uses `.specify/` + `specs/NNN-slug/` (spec.md/plan.md/
-  tasks.md/research.md/data-model.md/contracts/) via the `speckit-*` skills in `.claude/skills/`.
-  `.specify/memory/constitution.md` is the plan-stage gate (5 principles: Spec-Is-Law,
-  Deferral-Terminates, Contracts-Named, Conformance-Checkable, Verify-Before-Done). Spec numbering
-  is assigned by scanning `specs/` for the next free slot, not by a brief's intended number — two
-  `006-*` directories exist (`006-bases-live-subscriptions`, `006-bases-map-views`,
-  `006-obsidian-cli-integration`) from exactly this collision; check the actual directory after a
-  pipeline run rather than trusting a brief filename.
-- **`ARG002`, `PLC0415`, `T201`, `SLF001` etc. are deliberately off** in ruff — see the commented
-  ignore list in `pyproject.toml` for the rationale on each (unused-args-as-interface-conformance,
-  deferred optional-dependency imports, deliberate CLI prints, private-member access between
-  sibling modules).
+**How a change reaches production.** Merging deploys nothing: there is no image and no flux manifest. The server is a Windows service named `vault-mcp` (NSSM, LocalSystem) on `hephaestus`, the workstation that hosts the rob02 WSL machine. It runs `uv run --extra kafka python server.py --transport streamable-http --port 8100` from the Windows clone `Forge\Outputs\vault-mcp` in the user's profile, so a change is live only after that clone is pulled and the service restarted. WSL shares the host's loopback, so sessions on rob02 reach it at `http://127.0.0.1:8100/mcp`. Read `git log -1` in the Windows clone (under `/mnt/c`) before you assume production has a commit.
+
+**Modules** (`src/vault_mcp/`):
+
+| Part | Modules |
+|:---|:---|
+| Entry | `server.py` builds the `mcp` instance, reads the environment and holds the lazy singletons (index, REST client, Gate, git committer). The `verbs_*.py` modules register the tools. The root `server.py` is a shim the Windows service starts |
+| Read side | `index.py` with `index_queries.py`, `index_links.py`, `index_governance.py`; `parsers.py`; `watcher.py` |
+| Obsidian | `rest_client.py`: the Local REST API client (`ok`/`data`/`error` envelope, back-off after failures) and `RestNoteIO`, the Gate's only production IO |
+| Gate | `gate.py` with `gate_writer.py`, `gate_frontmatter.py`, `gate_auditor.py`; `lint.py`, `schema.py`, `schema_types.py`, `provenance.py` |
+| Bases | `bases.py` re-exports `bases_parser.py`, `bases_model.py`, `bases_eval.py`, `bases_exec.py`, `bases_io.py`; `subscriptions.py` |
+| Leaving the vault | `lifecycle_verbs.py`, `lifecycle.py`, `translator.py`, `carve.py`, `carve_policy.py`, `compute.py`, `plan_freshness.py`, `plan_reconcile.py` |
+| Outbound | `hades_client.py` (Hades verbs over HTTP), `phdb_client.py` (the dispatcher that picks Hades or phdb), `gitops.py` |
+
+**A governed write** (`write_note`, `delete`, `move_note`, `materialize`, `compute_receive`, `compute_receiver`):
+
+1. The verb calls the Gate. `schema.py` resolves the directory from note type and pillar; the Gate builds the frontmatter.
+2. `lint.py` collects every finding; the Gate raises the first error as a `GateError` subclass. The `lint` verb is the same validator without the write.
+3. `RestNoteIO` sends the note to Obsidian, which writes the file. With Obsidian closed, Gate writes fail while index reads still work.
+4. `server._commit_write` commits the path to the vault's git with dulwich, in process, and adds `commit_sha` to the answer, or `commit_skipped` with the reason.
+
+**Dissolve and materialize.** `dissolve` sends a note to Calliope (`calliope_dissolve_note`), or to Harmonia for entity types such as `Movie` or `WebPage`, then deletes the file. `materialize` reads the stored copy back (`calliope_materialize_note`) and writes it through the Gate. `atom` writes no file: it sends a decision, reversal, tension or pushback to Tartarus (`tartarus_emit`). All three go through `HADES_URL` with `HADES_TOKEN`.
+
+**Governance is data.** Types, tags, routes, write modes and directory protection come from the YAML file at `VAULT_MCP_SCHEMA`. The source is `vault-mcp.schema.yml` at the root of the `forge` repo; the service reads the copy in the Windows `Forge` directory, and editing one does not change the other.
+
+**Configuration** is read from the environment by the module that uses it; `docs/operations.md` has the table. `settings.py` serves only `heartbeat.py`, and nothing starts the heartbeat, so its host and port are not the server's.
+
+## Traps
+
+- **Add a verb in three places.** Write it in a `verbs_*.py` module; list a new module in `_VERB_MODULES` in `server.py`, or it never registers; raise `EXPECTED_VERB_COUNT` in `tests/test_server.py`. That file also caps the total length of all tool descriptions, because every session pays for them.
+- **Types in a verb's signature are evaluated at registration.** Moving such an import under `TYPE_CHECKING` breaks the server at import, and ruff suggests that move. Keep the import used at runtime instead, as `subscribe_base` does with `isinstance(ctx, Context)`. The `runtime-evaluated-decorators` setting in `pyproject.toml` does not help, because `ruff.toml` overrides that table.
+- **Importing `vault_mcp.server` needs a vault.** The path resolves at import, from `VAULT_MCP_PATH`, `OBSIDIAN_VAULT_PATH` or a parent holding `.obsidian/`. `tests/conftest.py` sets it to the mini-vault.
+- **Verb modules reach singletons as `server._get_gate()`,** never by importing the function, so tests can replace them.
+- **Four write verbs skip the Gate:** `patch_note`, `append_note`, `set_field` and `periodic_append` go straight to the REST API. Nothing validates them or commits them; the periodic sweep picks the change up.
+- **A Gate commit is not a push.** Only the sweep pushes, and only when it committed something itself, so Gate commits wait for the next sweep that finds an uncommitted change. The sweep merges origin first and withholds the push on a conflict. `VAULT_MCP_GIT_COMMIT` and `VAULT_MCP_GIT_PUSH` are both off by default.
+- **Without `HADES_URL`, typed writes fall back to phdb's HTTP routes, which are retired.** `materialize` with `table="plans"` takes that path even when `HADES_URL` is set.
+- **A local server with `HADES_URL` in its environment writes to production Calliope.** Sessions on rob02 can inherit that variable. After the first index use, a thread re-dissolves changed plans every 15 minutes; set `VAULT_MCP_PLAN_RECONCILE=0`, as the Windows service does, or unset `HADES_URL`.
+- **`dissolve_sweep` and `dissolve` delete vault files.** The sweep is a dry run unless you pass `dry_run=False` and `confirm="DISSOLVE"`.
+- **Tests run offline and fail loudly.** Sockets are blocked unless a test carries `allow_network`, warnings are errors, and unknown markers fail. A `Fake*` or `Stub*` class outside `tests/substrate/` fails the gate; `TapeRESTClient` there refuses any call its tape does not hold.
+- **The Bases formula timeout needs the `regex` package.** The stdlib `re` holds the GIL while it matches, so no timeout can stop it.
+- **`just bump` fails here.** It looks for `[tool.hatch.version]`; the version is the static `version` in `pyproject.toml`.
+- **`ruff.toml` and `rules/sast/` are generated** by foundry-tools, and CI runs its own embedded copy, so a hand edit changes no check and fails `fleet:ci-config-current`. Ruff ignores `[tool.ruff]` in `pyproject.toml` while `ruff.toml` exists.
+- **`GEMINI.md`, `CONTRIBUTING.md` and `specs/` describe earlier designs.** `docs/architecture.md`, `docs/operations.md` and `docs/reference.md` are closer; check them against the code.
+- **Fixtures are synthetic.** Never commit real vault content or personal data to `tests/fixtures/`.
 
 ## Related repos
 
-- **`personal-history-db` (phdb)** — sibling repo, sys.path-imported for the predicate table and
-  reached over HTTP for atom-emit/triple writes (`phdb_client.py`) and typed-write routes
-  (`lifecycle_verbs.py`/`translator.py`). Must be checked out as a sibling directory.
-- **Hades gateway / constellation services** — reached via `hades_client.py`'s MCP-over-HTTP
-  client for write paths that have moved off phdb's plain HTTP onto sovereign-star MCP verbs.
-- **`vault-propagation`** — `parsers.py` was ported from there; per its docstring, that repo now
-  imports parsing helpers from here instead of carrying its own copy.
-- **`service-repo-template`** — named in `.specify/memory/constitution.md` as the target shape
-  for new container-ready Forge MCP services (vault-mcp itself predates and doesn't yet conform —
-  see "Not containerized" above).
+- `calliope`, `harmonia`, `tartarus`: the stars that receive dissolved notes, entities and atoms. A changed verb there breaks `hades_client.py`.
+- `hades`: the gateway those calls go through.
+- `forge`: holds `vault-mcp.schema.yml`.
