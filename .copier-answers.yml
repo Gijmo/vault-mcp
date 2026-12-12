@@ -1,36 +1,22 @@
 # This file records the copier template + answers for this repo.
 # Managed by Copier — do not edit by hand. Run `copier update` to pull template
 # changes (3-way merged against your local edits).
-_commit: v0.50.1
+_commit: v0.56.1
 _src_path: https://git.notusmi.com/rob/python-repo-template.git
 author_name: Rob Fischer
-catalog_annotations: {}
-catalog_links: []
-catalog_managed: true
-catalog_owner: rob
-catalog_tags: python
-component_type: library
 critical_modules: ''
-depends_on: ''
 description: MCP server exposing an Obsidian-compatible vault as query + governed-write
     tools for AI assistants.
 is_sdk: false
-kubernetes_namespace: ''
-lifecycle: experimental
 mcp: true
+name: vault-mcp
 oneiroi_stub: false
-openapi_url: ''
 package_dir: .
 package_name: vault_mcp
 project_name: Vault MCP
-repo_owner: rob
-scaffolded_from: ''
 service_name: vault-mcp
-name: vault-mcp
 sovereign_database: false
 star_namespace: vault_mcp
-system: ''
 tooling_only: false
 variant: library
-verb_prefix: ''
 year: 2026
